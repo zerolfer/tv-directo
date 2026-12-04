@@ -27,6 +27,8 @@ npm run web
 
 y abre http://localhost:8765.
 
+En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`manifest.webmanifest`) e iconos, así que se puede añadir a la pantalla de inicio como acceso directo con el mismo icono que la app de escritorio.
+
 ## Cómo funciona
 
 | Canal | Fuente |

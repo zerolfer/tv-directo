@@ -10,7 +10,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
 
-.app { display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
+.app { display: grid; grid-template-columns: 268px 1fr; height: 100vh; }
 
 /* Sidebar */
 .sidebar { background: var(--panel); display: flex; flex-direction: column; border-right: 1px solid #222838; min-height: 0; }
@@ -152,8 +152,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .ctl:disabled:active { transform: none; background: var(--panel-2); }
 .pill-btn.on { border-color: var(--accent); }
 
-/* Barra de canales algo más estrecha (los canales conservan su tamaño) */
-.app { grid-template-columns: 268px 1fr; }
 
 /* Barras de scroll oscuras, a juego con la app (también listas desplegables) */
 :root { color-scheme: dark; }
@@ -178,3 +176,5 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   .app-banner-text span { display: none; }
   .app-banner { gap: 8px; padding: 8px 10px; font-size: 13px; }
 }
+/* En el móvil no tiene sentido ofrecer el instalador de Windows */
+@media (max-width: 800px), (pointer: coarse) { .app-banner { display: none !important; } }
