@@ -37,7 +37,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .channel-list { list-style: none; margin: 0; padding: 6px 8px 16px; overflow-y: auto; flex: 1; }
 .channel { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; cursor: pointer; outline: none; }
 .channel:hover, .channel:focus-visible { background: var(--panel-2); }
-.channel.active { background: #2a1820; box-shadow: inset 3px 0 0 var(--accent); }
+.channel.active { background: #2a1820; }
 .logo { width: 40px; height: 40px; border-radius: 8px; object-fit: contain; background: #fff; flex-shrink: 0; }
 .logo.txt { display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 13px; background: #333; }
 .name { flex: 1; display: flex; flex-direction: column; font-weight: 600; font-size: 14px; min-width: 0; }
