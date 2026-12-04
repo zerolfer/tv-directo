@@ -5,9 +5,9 @@
   "buildCommand": "",
   "outputDirectory": ".",
   "rewrites": [
-    { "source": "/tdt/tv.json", "destination": "https://www.tdtchannels.com/lists/tv.json" }
+    { "source": "/tdt/tv.json", "destination": "/api/tdt" }
   ],
   "headers": [
-    { "source": "/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    { "source": "/((?!api/|tdt/).*)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ]
 }

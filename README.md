@@ -57,7 +57,7 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 
 - `vercel.json` la publica como web estática (sin instalar ni compilar nada) y `.vercelignore` deja fuera lo de la app de escritorio.
 - Atresplayer solo deja leer su API desde su web, desde `localhost` y desde páginas sin origen («null»). La app la pide primero directamente (funciona en la app de escritorio y en local) y, si el navegador lo bloquea, desde un iframe aislado (`sandbox`), cuyo origen es «null». La petición sale del dispositivo del usuario, que tiene que estar en España: desde los servidores de Vercel la API responde `required_paid`. `ATRES_PROXY` (`channels.js`) permite añadir un proxy propio como último recurso.
-- TDTChannels a veces bloquea otros dominios: si falla la petición directa, la app usa el reenvío `/tdt/tv.json` de `vercel.json` (`TDT_LIST_PROXY`).
+- TDTChannels solo da permiso CORS a `localhost`: en la web publicada la app usa `/tdt/tv.json` (`TDT_LIST_PROXY`), que `vercel.json` manda a la función `api/tdt.js`. Esta pide la lista sin seguir redirecciones (su servidor a veces redirige a su portada las peticiones de Vercel), reintenta y deja que la CDN de Vercel guarde una copia buena 1 h.
 - Publicada en https://tv-directo.vercel.app.
 - En Vercel: importar el repositorio, «Framework Preset: Other» y desplegar. Cada push a `main` lo vuelve a publicar.
 
