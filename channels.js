@@ -103,11 +103,11 @@ window.DEFAULT_REGION = "P. de Asturias";
 
 window.TDT_LIST_URL = "https://www.tdtchannels.com/lists/tv.json";
 
-// Reenvíos propios, para cuando el navegador bloquea la petición directa
-// (CORS: atresplayer solo responde a su web y a localhost; TDTChannels a veces).
-// En Vercel los sirve vercel.json. Para pasar por otro proxy (p. ej. uno en
-// casa con Cloudflare Tunnel) basta con poner aquí su URL completa.
-window.ATRES_PROXY = "/atres/"; // + id del directo
+// Atresplayer bloquea su API a otras webs (CORS); en la web publicada la app la
+// pide desde un iframe aislado (ver atresUrl en app.js). ATRES_PROXY es un
+// último recurso opcional: URL de un proxy propio (+ id del directo).
+window.ATRES_PROXY = null;
+// TDTChannels a veces no da permiso a otros dominios: reenvío de vercel.json.
 window.TDT_LIST_PROXY = "/tdt/tv.json";
 
 // Identificación de la app ante YouTube (sin ella, sus vídeos incrustados dan "Error 153")

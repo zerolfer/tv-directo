@@ -5,7 +5,6 @@
   "buildCommand": "",
   "outputDirectory": ".",
   "rewrites": [
-    { "source": "/atres/:id", "destination": "https://api.atresplayer.com/player/v1/live/:id" },
     { "source": "/tdt/tv.json", "destination": "https://www.tdtchannels.com/lists/tv.json" }
   ],
   "headers": [

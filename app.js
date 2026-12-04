@@ -471,10 +471,41 @@
   let atresRenewedAt = 0;
 
   async function atresUrl(id) {
-    const j = await fetchJsonFirst([ATRES_API + id, window.ATRES_PROXY && window.ATRES_PROXY + id]);
+    // 1) Directo: funciona en la app de escritorio y en localhost.
+    // 2) Web publicada (Vercel…): el navegador lo bloquea por CORS, así que se
+    //    pide desde un iframe aislado, cuyo origen es «null» (atresplayer lo
+    //    acepta). La petición sale del dispositivo del usuario, en España.
+    // 3) Si hay un proxy configurado (ATRES_PROXY), como último recurso.
+    let j;
+    try { j = await fetchJsonFirst([ATRES_API + id]); }
+    catch {
+      try { j = await fetchJsonSandboxed(ATRES_API + id); }
+      catch (e) { if (!window.ATRES_PROXY) throw e; j = await fetchJsonFirst([window.ATRES_PROXY + id]); }
+    }
     const src = (j.sourcesLive || []).find((x) => x.type === "application/vnd.apple.mpegurl" && x.src);
-    if (!src) throw new Error("sin emisión HLS");
+    if (!src) throw new Error(j.error ? `API: ${j.error}` : "sin emisión HLS");
     return src.src;
+  }
+
+  // Pide un JSON desde un iframe con sandbox (sin allow-same-origin): sus
+  // peticiones llevan «Origin: null». Devuelve el JSON o falla a los 10 s.
+  function fetchJsonSandboxed(url) {
+    return new Promise((resolve, reject) => {
+      const f = document.createElement("iframe");
+      f.sandbox = "allow-scripts";
+      f.hidden = true;
+      f.srcdoc = `<script>fetch(${JSON.stringify(url)},{cache:"no-store"})
+        .then((r) => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))
+        .then((data) => parent.postMessage({ data }, "*"), (e) => parent.postMessage({ error: String(e) }, "*"));<\/script>`;
+      const done = (fn, v) => { clearTimeout(timer); removeEventListener("message", onMsg); f.remove(); fn(v); };
+      const onMsg = (ev) => {
+        if (ev.source !== f.contentWindow) return;
+        if (ev.data?.error) done(reject, new Error(ev.data.error)); else done(resolve, ev.data?.data);
+      };
+      const timer = setTimeout(() => done(reject, new Error("tiempo agotado")), 10000);
+      addEventListener("message", onMsg);
+      document.body.appendChild(f);
+    });
   }
 
   async function playAtres(c, s) {
