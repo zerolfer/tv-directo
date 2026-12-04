@@ -416,6 +416,14 @@
       video.muted = muted;
       if (s.atres) playAtres(c, s);
       else playHls(c, s.url);
+    } else if (s.desktopOnly && !desktop) {
+      // Incrustado en el navegador, atresplayer pone un muro de cookies que no se
+      // puede cerrar (no puede guardar la cookie desde dentro de otra web).
+      video.hidden = true;
+      frame.hidden = true;
+      showOverlay(`<p>En el navegador, ${esc(s.label)} solo se puede ver en su web.</p>
+        <p class="small">Usa la fuente «Directo» o la app de escritorio.</p>
+        <a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Abrir ${esc(s.label)} ↗</a>`);
     } else {
       video.hidden = true;
       frame.hidden = false;

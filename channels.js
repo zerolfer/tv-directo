@@ -30,7 +30,7 @@ window.CORE_CHANNELS = [
     logo: "assets/logos/antena3.svg",
     sources: [
       { kind: "hls", label: "Directo", atres: "5a6a165a7ed1a834493ebf6a" },
-      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/antena3/" },
+      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/antena3/", desktopOnly: true },
     ],
     web: "https://www.atresplayer.com/directos/antena3/",
     note: ATRES_NOTE,
@@ -41,7 +41,7 @@ window.CORE_CHANNELS = [
     logo: "assets/logos/lasexta.svg",
     sources: [
       { kind: "hls", label: "Directo", atres: "5a6a172c7ed1a834493ebf6b" },
-      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/lasexta/" },
+      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/lasexta/", desktopOnly: true },
     ],
     web: "https://www.atresplayer.com/directos/lasexta/",
     note: ATRES_NOTE,
