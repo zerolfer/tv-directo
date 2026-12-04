@@ -14,6 +14,7 @@
   let guide = null; // guía de programación (ver loadGuide)
   const atresProg = {}; // id de atresplayer -> [inicio, fin, título]
   let netWait = null; // esperando a que vuelva internet (ver «Cortes de conexión»)
+  let casting = null; // { name } mientras se envía a la tele (ver «Enviar a la tele»)
 
   const LS = {
     fav: "tvdirecto.favoritos",
@@ -402,6 +403,9 @@
     if (!current) return;
     $("#now-name").textContent = current.name;
     updateTitle();
+    // «Tele»: con un Chromecast al alcance y un canal de nuestro reproductor
+    $("#cast-btn").hidden = !casting && !(castDevices().length && current.sources.some((x) => x.kind === "hls"));
+    $("#cast-btn").classList.toggle("on", !!casting);
     // En la web, «Flotante» solo con nuestro reproductor (imagen en imagen)
     $("#mini-btn").hidden = !desktop && (!pipOK || currentSource()?.kind !== "hls");
     const p = current.live !== false && program(current);
@@ -462,6 +466,7 @@
     const c = current;
     const s = currentSource();
     updateNow();
+    if (casting) return castSource(c, s);
     if (!s) {
       showOverlay(`<p>No se ha podido reproducir <b>${esc(c.name)}</b>.</p>
         <p class="small">Puede que la emisión esté caída, que no esté emitiendo ahora o que solo se vea desde España.</p>
@@ -722,6 +727,7 @@
     b.querySelector(".ico").textContent = muted ? "🔇" : "🔊";
     b.querySelector(".lbl").textContent = muted ? "Activar sonido" : "Silenciar";
     b.classList.toggle("on", muted);
+    if (casting) castMute(muted);
   }
   function toggleMute() { muted = !muted; applyMute(); }
 
@@ -943,6 +949,139 @@
 
   function reloadChannel() { if (current) play(current, sourceIdx); }
 
+  // ---------- Enviar a la tele (Chromecast) ----------
+  // La tele abre el enlace del directo ella misma; el PC o el móvil se queda
+  // de mando (▲ ▼ y la lista cambian el canal de la tele, 🔊 la silencia).
+  // Solo canales de nuestro reproductor: Twitch, YouTube y las webs oficiales
+  // no dan un enlace que la tele pueda abrir.
+  // Web: el SDK de Google Cast (Chrome, Edge; en Brave hay que activar «Media
+  // Router»). App: Electron no trae Cast, lo hace el proceso principal (castv2).
+  let castList = []; // app: teles encontradas [{ id, name }]
+  let webCastAvail = false;
+  const castDevices = () => (desktop ? castList : webCastAvail ? [{ id: "web" }] : []);
+  const castMenu = $("#cast-menu");
+
+  function castButton() {
+    castMenu.hidden = true;
+    if (casting) return stopCast();
+    if (!desktop) {
+      cast.framework.CastContext.getInstance().requestSession().catch(() => {});
+      return;
+    }
+    if (castList.length === 1) return startCast(castList[0]);
+    castMenu.innerHTML = `<div class="h">Enviar a</div>` +
+      castList.map((d) => `<button data-cast="${esc(d.id)}">📺 ${esc(d.name)}</button>`).join("");
+    castMenu.hidden = false;
+  }
+  castMenu.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cast]");
+    if (!b) return;
+    castMenu.hidden = true;
+    startCast(castList.find((d) => d.id === b.dataset.cast));
+  });
+  document.addEventListener("click", (e) => {
+    if (!castMenu.hidden && !e.target.closest("#cast-menu, #cast-btn")) castMenu.hidden = true;
+  });
+
+  async function startCast(d) {
+    if (!d) return;
+    stop();
+    showOverlay(`<div class="spinner"></div>`);
+    try {
+      const name = await window.tvApp.cast.start(d.id);
+      casting = { name: name || d.name };
+      playSource();
+    } catch (e) {
+      console.warn("Chromecast", e.message);
+      showOverlay(`<p>No se ha podido conectar con ${esc(d.name)}.</p><p class="small">Comprueba que está encendido y en la misma red.</p>`);
+      setTimeout(() => current && !casting && play(current, sourceIdx), 4000);
+    }
+  }
+  function stopCast() {
+    if (!casting) return;
+    casting = null;
+    if (desktop) window.tvApp.cast.stop().catch(() => {});
+    else cast.framework.CastContext.getInstance().endCurrentSession(true);
+    if (current) play(current, sourceIdx);
+  }
+  // La tele se ha desconectado por su cuenta (apagada, otra app…)
+  function castEnded() {
+    if (!casting) return;
+    casting = null;
+    if (current) play(current, sourceIdx);
+  }
+  function castMute(on) {
+    if (desktop) window.tvApp.cast.mute(on).catch(() => {});
+    else cast.framework.CastContext.getInstance().getCurrentSession()?.setMute(on);
+  }
+
+  // Pone en la tele el canal actual (en vez de en el PC o el móvil)
+  async function castSource(c, s) {
+    stop();
+    video.hidden = false;
+    frame.hidden = true;
+    const src = s?.kind === "hls" ? s : c.sources.find((x) => x.kind === "hls");
+    const castScreen = (msg) => showOverlay(`<div class="cast-on"><span class="tv">📺</span>
+      <p>Viendo en <b>${esc(casting.name)}</b></p><p class="small">${msg}</p>
+      <button class="btn" data-cast-stop>Dejar de enviar</button></div>`);
+    if (!src) return castScreen(`${esc(c.name)} no se puede ver en la tele (solo emite desde su web).`);
+    const p = program(c);
+    castScreen(`${esc(c.name)}${p ? " · " + esc(p.now[2]) : ""}`);
+    try {
+      const url = src.atres ? await atresUrl(src.atres) : src.url;
+      if (!casting || current !== c) return;
+      const media = { url, title: c.name, subtitle: p?.now[2] || "", image: c.logo || "" };
+      if (desktop) await window.tvApp.cast.load(media);
+      else await webCastLoad(media);
+      if (muted) castMute(true);
+    } catch (e) {
+      console.warn("Chromecast: no se pudo poner", c.name, e?.message || e);
+      if (casting && current === c) castScreen(`${esc(c.name)} no se ha podido poner en la tele.`);
+    }
+  }
+  overlay.addEventListener("click", (e) => { if (e.target.closest("[data-cast-stop]")) stopCast(); });
+
+  // Web: SDK de Google Cast (solo se carga en la web; el navegador busca las teles)
+  function webCastLoad({ url, title, subtitle, image }) {
+    const session = cast.framework.CastContext.getInstance().getCurrentSession();
+    if (!session) return Promise.reject(new Error("sin sesión"));
+    const mi = new chrome.cast.media.MediaInfo(url, "application/x-mpegURL");
+    mi.streamType = chrome.cast.media.StreamType.LIVE;
+    mi.metadata = new chrome.cast.media.GenericMediaMetadata();
+    mi.metadata.title = title;
+    mi.metadata.subtitle = subtitle;
+    if (image) mi.metadata.images = [new chrome.cast.Image(image)];
+    return session.loadMedia(new chrome.cast.media.LoadRequest(mi));
+  }
+  if (desktop) {
+    window.tvApp.cast?.onDevices((list) => { castList = list; if (current) updateNow(); });
+    window.tvApp.cast?.onEnded(castEnded);
+  } else if (window.isSecureContext) {
+    window.__onGCastApiAvailable = (ok) => {
+      if (!ok) return;
+      const ctx = cast.framework.CastContext.getInstance();
+      ctx.setOptions({
+        receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+        autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
+      });
+      ctx.addEventListener(cast.framework.CastContextEventType.CAST_STATE_CHANGED, (e) => {
+        webCastAvail = e.castState !== cast.framework.CastState.NO_DEVICES_AVAILABLE;
+        if (current) updateNow();
+      });
+      ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, (e) => {
+        const S = cast.framework.SessionState;
+        if (e.sessionState === S.SESSION_STARTED || e.sessionState === S.SESSION_RESUMED) {
+          casting = { name: e.session.getCastDevice().friendlyName || "la tele" };
+          if (current) playSource();
+        } else if (e.sessionState === S.SESSION_ENDED) castEnded();
+      });
+    };
+    const sdk = document.createElement("script");
+    sdk.src = "https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1";
+    sdk.async = true;
+    document.head.appendChild(sdk);
+  }
+
   // ---------- Ventana flotante ----------
   // App de escritorio: la propia ventana se encoge a solo el vídeo, siempre
   // encima (todo sigue funcionando: bloqueador, «Publicidad», atajos…).
@@ -1103,7 +1242,7 @@
   window.__watchdog = watchdog; // para pruebas
   window.__wd = () => ({ ...wd });
 
-  const actions = { prev: () => changeChannel(-1), next: () => changeChannel(1), mute: toggleMute, full: toggleFull, mini: toggleMini, reload: reloadChannel, alert: toggleAlert };
+  const actions = { prev: () => changeChannel(-1), next: () => changeChannel(1), mute: toggleMute, full: toggleFull, mini: toggleMini, cast: castButton, reload: reloadChannel, alert: toggleAlert };
   $("#controls").addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]");
     if (b) actions[b.dataset.act]();

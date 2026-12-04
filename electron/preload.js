@@ -9,6 +9,17 @@ contextBridge.exposeInMainWorld("tvApp", {
   liveCheck: (targets) => ipcRenderer.invoke("live:check", targets),
   epg: () => ipcRenderer.invoke("epg:get"),
   mini: (on) => ipcRenderer.invoke("mini:set", on),
+  cast: {
+    onDevices: (fn) => {
+      ipcRenderer.on("cast:devices", (_e, list) => fn(list));
+      ipcRenderer.invoke("cast:list").then(fn); // las que ya se hayan encontrado
+    },
+    onEnded: (fn) => ipcRenderer.on("cast:ended", () => fn()),
+    start: (id) => ipcRenderer.invoke("cast:start", id),
+    load: (media) => ipcRenderer.invoke("cast:load", media),
+    stop: () => ipcRenderer.invoke("cast:stop"),
+    mute: (on) => ipcRenderer.invoke("cast:mute", on),
+  },
   shield: {
     get: () => ipcRenderer.invoke("shield:get"),
     set: (on) => ipcRenderer.invoke("shield:set", on),

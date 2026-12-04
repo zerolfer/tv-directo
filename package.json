@@ -1,6 +1,6 @@
 {
   "name": "tv-directo",
-  "version": "0.5.17",
+  "version": "0.5.18",
   "description": "TV en directo de España con bloqueador integrado",
   "main": "electron/main.js",
   "private": true,
@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
+    "bonjour-service": "^1.4.4",
+    "castv2-client": "^1.2.0",
     "electron-updater": "^6.8.11",
     "hls.js": "^1.7.4"
   },
@@ -58,5 +60,8 @@
         "repo": "tv-directo"
       }
     ]
+  },
+  "overrides": {
+    "protobufjs": "^7.6.6"
   }
 }

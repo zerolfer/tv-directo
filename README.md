@@ -67,6 +67,14 @@ La app instalada busca versiones nuevas en las releases de GitHub al arrancar y 
 
 Para publicar una versión: subir la versión en `package.json`, `npm run dist` y crear la release `vX.Y.Z` con estos tres ficheros de `dist/`: `TV-en-Directo-Setup-X.Y.Z.exe`, su `.exe.blockmap` y `latest.yml` (sin `latest.yml` las apps instaladas no ven la versión nueva).
 
+## Enviar a la tele (Chromecast)
+
+Botón «Tele» (sale si hay un Chromecast o Google TV en la red y el canal va con el reproductor propio). La tele abre el enlace del directo ella misma y el PC o el móvil se queda de mando: ▲ ▼ y la lista cambian el canal de la tele, 🔊 la silencia y «Dejar de enviar» lo devuelve. Twitch, YouTube y las webs oficiales no se pueden enviar (no dan un enlace que la tele pueda abrir).
+
+- Web: SDK de Google Cast; funciona en Chrome y Edge. En Brave hay que activar «Media Router» en `brave://settings/extensions`.
+- App: Electron no trae Cast. `electron/cast.js` busca los Chromecast por mDNS (`bonjour-service`) y les habla con castv2 (`castv2-client`; su `protobufjs` se fuerza a 7.6.6 con `overrides` por fallos de seguridad del 6.x). Con varias teles sale una lista para elegir. Windows puede pedir permiso en el cortafuegos la primera vez.
+- Prueba sin tele: `TV_CAST_FAKE=1` simula dos Chromecast y escribe en la consola lo que les mandaría.
+
 ## Ventana flotante
 
 Botón «⧉ Flotante» o tecla P. En la app de escritorio, la propia ventana se queda en solo el vídeo (480×270, abajo a la derecha, siempre encima de las demás); se puede mover y cambiar de tamaño, y todo sigue funcionando (bloqueador, «Publicidad», atajos). Su barra de título dice el canal y lo que echan. Para volver: ⤢ en la esquina, Esc o P; la siguiente vez, la flotante sale donde la dejaste. En la web es la imagen en imagen del navegador, y solo con los canales del reproductor propio (el botón no sale en los demás ni en navegadores que no la tienen).

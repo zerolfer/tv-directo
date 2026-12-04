@@ -115,6 +115,19 @@ ipcMain.handle("mini:set", (_e, on) => {
   return on;
 });
 
+// Enviar a la tele (Chromecast): ver cast.js
+const cast = require("./cast");
+const toPage = (ch, v) => win && !win.isDestroyed() && win.webContents.send(ch, v);
+ipcMain.handle("cast:list", () => cast.list());
+ipcMain.handle("cast:start", (_e, id) => cast.start(String(id)));
+ipcMain.handle("cast:load", (_e, media) => cast.load(media || {}));
+ipcMain.handle("cast:stop", () => cast.stop());
+ipcMain.handle("cast:mute", (_e, on) => cast.mute(on));
+app.whenReady().then(() => {
+  if (process.env.TV_NO_CAST) return;
+  cast.init({ onDevices: (list) => toPage("cast:devices", list), onEnded: () => toPage("cast:ended") });
+});
+
 // Guía de programación (qué echan ahora), recortada a las próximas horas
 const epg = require("../lib/epg");
 ipcMain.handle("epg:get", () => epg.slim().catch(() => null));
