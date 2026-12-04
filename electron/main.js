@@ -84,6 +84,10 @@ ipcMain.handle("live:check", async (_e, targets) =>
   Promise.all((targets || []).slice(0, 60).map((t) => liveCheck.check(t)))
 );
 
+// Guía de programación (qué echan ahora), recortada a las próximas horas
+const epg = require("../lib/epg");
+ipcMain.handle("epg:get", () => epg.slim().catch(() => null));
+
 app.on("web-contents-created", (_e, contents) => {
   // Seguridad: los <webview> siempre en la sesión aislada y sin Node
   contents.on("will-attach-webview", (_ev, prefs, params) => {

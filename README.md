@@ -67,6 +67,10 @@ La app instalada busca versiones nuevas en las releases de GitHub al arrancar y 
 
 Para publicar una versión: subir la versión en `package.json`, `npm run dist` y crear la release `vX.Y.Z` con estos tres ficheros de `dist/`: `TV-en-Directo-Setup-X.Y.Z.exe`, su `.exe.blockmap` y `latest.yml` (sin `latest.yml` las apps instaladas no ven la versión nueva).
 
+## Qué echan ahora
+
+Cada canal muestra en la lista el programa que está emitiendo, y bajo el vídeo hasta qué hora dura y qué viene después. Sale de la guía de TDTChannels (`epg/TV.json`, unos 4 MB), recortada a las próximas 12 horas en `lib/epg.js`: en la app la pide Electron (`epg:get`) y en la web la función de Vercel `api/epg.js`. Antena 3 y La Sexta no están en esa guía: su programa sale de la API de atresplayer que ya da el enlace del directo (no dice cuál viene después).
+
 ## ¿Está emitiendo?
 
 Los streamers de Twitch se marcan «● En directo» (en rojo, y salen primero) o «Sin emitir». Los canales de TV «solo a ratos» de TDTChannels solo se marcan cuando no emiten («Sin emitir», atenuado), sin cambiar su orden. Solo se miran los que están a la vista (favoritos, grupos abiertos, búsqueda) y el que estás viendo, cada uno como mucho cada 3 minutos.

@@ -11,6 +11,8 @@
   const webBtn = $("#web-btn");
   const sourcesEl = $("#sources");
   const desktop = !!window.tvApp?.isDesktop;
+  let guide = null; // guía de programación (ver loadGuide)
+  const atresProg = {}; // id de atresplayer -> [inicio, fin, título]
 
   const LS = {
     fav: "tvdirecto.favoritos",
@@ -239,6 +241,7 @@
             // Canal principal que TDTChannels también lista: añadimos sus fuentes como alternativa
             const core = channels.find((c) => c.group === "principales" && (c.id === id || slug(c.name) === id));
             if (core) {
+              if (ch.epg_id && !core.epg) core.epg = ch.epg_id;
               for (const s of sourcesFromTdt(ch)) {
                 if (!core.sources.some((x) => x.url === s.url)) core.sources.push({ ...s, label: s.label === "Directo" ? "Alternativa" : s.label });
               }
@@ -254,6 +257,7 @@
             logo: ch.logo,
             web: ch.web,
             eventual: info.includes("EVT"),
+            epg: ch.epg_id || null,
             sources: sourcesFromTdt(ch),
             ...(window.OVERRIDES[id] || {}),
           };
@@ -294,6 +298,9 @@
   const isStreamer = (c) => c.sources.some((x) => x.twitch);
 
   function subtitle(c) {
+    // Con guía: lo que echan ahora (salvo si sabemos que no está emitiendo)
+    const p = c.live !== false && program(c);
+    if (p) return p.now[2];
     const s = [];
     if (c.live === true && isStreamer(c)) s.push("● En directo");
     else if (c.live === false) s.push("Sin emitir");
@@ -393,7 +400,12 @@
   function updateNow() {
     if (!current) return;
     $("#now-name").textContent = current.name;
-    $("#now-meta").textContent = current.note || subtitle(current);
+    const p = current.live !== false && program(current);
+    if (p) {
+      const hhmm = (t) => new Date(t * 1000).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+      $("#now-meta").innerHTML =
+        `<b>${esc(p.now[2])}</b> · hasta ${hhmm(p.now[1])}` + (p.next ? `<br>Después: ${esc(p.next[2])}` : "");
+    } else $("#now-meta").textContent = current.note || subtitle(current);
     const logo = $("#now-logo");
     if (current.logo) { logo.src = current.logo; logo.hidden = false; } else logo.hidden = true;
     logo.onerror = () => (logo.hidden = true);
@@ -501,6 +513,8 @@
       try { j = await fetchJsonSandboxed(ATRES_API + id); }
       catch (e) { if (!window.ATRES_PROXY) throw e; j = await fetchJsonFirst([window.ATRES_PROXY + id]); }
     }
+    // De paso, lo que echan ahora (para la guía; atresplayer no dice el siguiente)
+    if (j?.titulo && j.startTime && j.endTime) atresProg[id] = [j.startTime / 1000, j.endTime / 1000, String(j.titulo)];
     const src = (j.sourcesLive || []).find((x) => x.type === "application/vnd.apple.mpegurl" && x.src);
     if (!src) throw new Error(j.error ? `API: ${j.error}` : "sin emisión HLS");
     return src.src;
@@ -1073,7 +1087,59 @@
   const lastId = localStorage.getItem(LS.last);
   const last = channels.find((c) => c.id === lastId) || channels[0];
   play(last);
+  // ---------- Guía de programación (qué echan ahora) ----------
+  // TDTChannels: en la app la pide Electron; en la web, la función de Vercel.
+  function program(c) {
+    const t = Date.now() / 1000;
+    const a = c.sources.find((s) => s.atres);
+    if (a) {
+      const p = atresProg[a.atres];
+      return p && p[0] <= t && t < p[1] ? { now: p, next: null } : null;
+    }
+    const ev = c.epg && guide?.ch[c.epg];
+    if (!ev) return null;
+    const i = ev.findIndex((e) => e[0] <= t && t < e[1]);
+    if (i < 0) return null;
+    // «Después»: el siguiente programa distinto (no otro capítulo del mismo)
+    return { now: ev[i], next: ev.slice(i + 1).find((e) => e[2] !== ev[i][2]) };
+  }
+  // Antena 3 y La Sexta no están en la guía de TDTChannels: lo que echan sale
+  // de la API de atresplayer (la misma que da el enlace), al acabar cada programa.
+  async function loadAtresGuide() {
+    for (const c of channels) {
+      const a = c.sources.find((s) => s.atres);
+      const p = a && atresProg[a.atres];
+      if (!a || (p && Date.now() / 1000 < p[1])) continue;
+      try { await atresUrl(a.atres); } catch {}
+    }
+    refreshGuide();
+  }
+  async function loadGuide() {
+    try {
+      const g = desktop ? await window.tvApp.epg?.() : await fetch("/api/epg").then((r) => (r.ok ? r.json() : null));
+      if (!g?.ch) return;
+      guide = g;
+      guideKey = "";
+      refreshGuide();
+    } catch {}
+  }
+  // Volver a pintar solo cuando cambia algún programa (y nunca a mitad de arrastrar)
+  let guideKey = "";
+  function refreshGuide() {
+    if (drag?.on) return;
+    const key = channels.map((c) => program(c)?.now[0] || "").join();
+    if (key === guideKey) return;
+    guideKey = key;
+    render();
+    updateNow();
+  }
+  setInterval(refreshGuide, 30 * 1000);
+  setInterval(loadGuide, 3 * 60 * 60 * 1000);
+  setInterval(loadAtresGuide, 2 * 60 * 1000);
+
   loadTdt().then(async () => {
+    loadGuide();
+    loadAtresGuide();
     await refreshLive();
     window.__ready = true;
     setInterval(refreshLive, 60 * 1000); // cada canal, como mucho cada LIVE_EVERY

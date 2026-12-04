@@ -64,6 +64,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .now-text { flex: 1; }
 .now h2 { margin: 0; font-size: 22px; }
 .now p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.now p b { color: var(--text); font-weight: 500; }
 .now-actions { display: flex; gap: 8px; }
 .btn { background: var(--panel-2); color: var(--text); border: 1px solid #2a3142; border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; }
 .btn:hover { border-color: #3a4358; }
