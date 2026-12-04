@@ -160,6 +160,18 @@
     throw err;
   }
 
+  // Igual, pero reintenta un par de veces: el servidor de TDTChannels a veces
+  // contesta al reenvío de Vercel con una redirección a su portada.
+  async function fetchJsonRetry(urls, waits = [1000, 3000]) {
+    for (let i = 0; ; i++) {
+      try { return await fetchJsonFirst(urls); }
+      catch (e) {
+        if (i >= waits.length) throw e;
+        await new Promise((r) => setTimeout(r, waits[i]));
+      }
+    }
+  }
+
   // ---------- Catálogo (TDTChannels) ----------
   const slug = (s) =>
     s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -209,7 +221,7 @@
   async function loadTdt() {
     statusEl.textContent = "Cargando canales…";
     try {
-      const data = await fetchJsonFirst([window.TDT_LIST_URL, window.TDT_LIST_PROXY]);
+      const data = await fetchJsonRetry([window.TDT_LIST_URL, window.TDT_LIST_PROXY]);
       const spain = data.countries.find((c) => c.name === "Spain");
       const ambitGroup = {};
       for (const g of window.GROUPS) for (const a of g.ambits || []) ambitGroup[a] = g.id;
