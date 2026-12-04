@@ -1,0 +1,8 @@
+# Solo se publica la web estática; lo de la app de escritorio se queda fuera
+electron/
+build/
+dist/
+node_modules/
+package.json
+package-lock.json
+*.zip

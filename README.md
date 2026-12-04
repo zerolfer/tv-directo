@@ -53,6 +53,13 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 - El enlace lleva un token que caduca a las ~8 h. Si caduca mientras lo ves, el reproductor da error y la app pide un enlace nuevo sola (como mucho una vez por minuto); si la renovación también falla, pasa al reproductor de atresplayer.
 - Solo funciona desde España. Los cortes publicitarios de la propia cadena siguen saliendo: van en la emisión.
 
+## Publicar la web en Vercel
+
+- `vercel.json` la publica como web estática (sin instalar ni compilar nada) y `.vercelignore` deja fuera lo de la app de escritorio.
+- Atresplayer solo deja leer su API desde su web y desde `localhost`, y TDTChannels a veces bloquea otros dominios. Por eso la app pide primero directamente y, si el navegador lo bloquea, usa los reenvíos de `vercel.json`: `/atres/<id>` → API de atresplayer y `/tdt/tv.json` → lista de TDTChannels. El vídeo sigue viniendo directo de cada cadena.
+- Las URLs de esos reenvíos están en `channels.js` (`ATRES_PROXY`, `TDT_LIST_PROXY`). Si Vercel no sirve para atresplayer (está fuera de España), basta con poner ahí la URL de otro proxy, p. ej. uno en casa con Cloudflare Tunnel.
+- En Vercel: importar el repositorio, «Framework Preset: Other» y desplegar. Cada push a `main` lo vuelve a publicar.
+
 ## Escudo (bloqueador integrado)
 
 Solo en la app de escritorio. Es el botón 🛡 de arriba a la izquierda: muestra cuántas peticiones lleva bloqueadas y al pulsarlo se activa o desactiva.

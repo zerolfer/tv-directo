@@ -145,6 +145,21 @@
     updateNow();
   }
 
+  // Prueba las URLs en orden y devuelve el primer JSON que llegue. Sirve para
+  // pedir algo directamente y, si el navegador lo bloquea (CORS, p. ej. desde
+  // Vercel), pasar por el reenvío propio. Igual en la app y en la web.
+  async function fetchJsonFirst(urls) {
+    let err;
+    for (const u of urls.filter(Boolean)) {
+      try {
+        const r = await fetch(u, { cache: "no-store" });
+        if (!r.ok) throw new Error(`${r.status} ${u}`);
+        return await r.json();
+      } catch (e) { err = e; }
+    }
+    throw err;
+  }
+
   // ---------- Catálogo (TDTChannels) ----------
   const slug = (s) =>
     s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -194,7 +209,7 @@
   async function loadTdt() {
     statusEl.textContent = "Cargando canales…";
     try {
-      const data = await (await fetch(window.TDT_LIST_URL)).json();
+      const data = await fetchJsonFirst([window.TDT_LIST_URL, window.TDT_LIST_PROXY]);
       const spain = data.countries.find((c) => c.name === "Spain");
       const ambitGroup = {};
       for (const g of window.GROUPS) for (const a of g.ambits || []) ambitGroup[a] = g.id;
@@ -456,9 +471,7 @@
   let atresRenewedAt = 0;
 
   async function atresUrl(id) {
-    const r = await fetch(ATRES_API + id, { cache: "no-store" });
-    if (!r.ok) throw new Error(`API ${r.status}`);
-    const j = await r.json();
+    const j = await fetchJsonFirst([ATRES_API + id, window.ATRES_PROXY && window.ATRES_PROXY + id]);
     const src = (j.sourcesLive || []).find((x) => x.type === "application/vnd.apple.mpegurl" && x.src);
     if (!src) throw new Error("sin emisión HLS");
     return src.src;
