@@ -401,6 +401,9 @@
   function updateNow() {
     if (!current) return;
     $("#now-name").textContent = current.name;
+    updateTitle();
+    // En la web, «Flotante» solo con nuestro reproductor (imagen en imagen)
+    $("#mini-btn").hidden = !desktop && (!pipOK || currentSource()?.kind !== "hls");
     const p = current.live !== false && program(current);
     if (p) {
       const hhmm = (t) => new Date(t * 1000).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
@@ -940,6 +943,36 @@
 
   function reloadChannel() { if (current) play(current, sourceIdx); }
 
+  // ---------- Ventana flotante ----------
+  // App de escritorio: la propia ventana se encoge a solo el vídeo, siempre
+  // encima (todo sigue funcionando: bloqueador, «Publicidad», atajos…).
+  // Web: imagen en imagen del navegador, solo con nuestro reproductor.
+  let mini = false;
+  const baseTitle = document.title;
+  const pipOK = !!(document.pictureInPictureEnabled || video.webkitSupportsPresentationMode?.("picture-in-picture"));
+  async function toggleMini() {
+    if (desktop) {
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+      mini = !mini;
+      document.body.classList.toggle("mini", mini);
+      await window.tvApp.mini?.(mini);
+      updateTitle();
+      return;
+    }
+    try {
+      if (document.pictureInPictureElement) return await document.exitPictureInPicture();
+      if (video.hidden) return;
+      if (video.requestPictureInPicture) await video.requestPictureInPicture();
+      else video.webkitSetPresentationMode?.("picture-in-picture");
+    } catch (e) { console.warn("imagen en imagen", e.message); }
+  }
+  $("#mini-exit").addEventListener("click", () => mini && toggleMini());
+  // En la ventana flotante, su barra de título dice qué canal y qué programa
+  function updateTitle() {
+    const p = current && program(current);
+    document.title = mini && current ? [current.name, p?.now[2]].filter(Boolean).join(" · ") : baseTitle;
+  }
+
   // ---------- Gestos en el móvil (pantalla completa) ----------
   // Deslizar hacia arriba: canal siguiente; hacia abajo: anterior. Un toque se
   // deja al reproductor (sus controles). Solo funciona sobre nuestro vídeo: en
@@ -1070,7 +1103,7 @@
   window.__watchdog = watchdog; // para pruebas
   window.__wd = () => ({ ...wd });
 
-  const actions = { prev: () => changeChannel(-1), next: () => changeChannel(1), mute: toggleMute, full: toggleFull, reload: reloadChannel, alert: toggleAlert };
+  const actions = { prev: () => changeChannel(-1), next: () => changeChannel(1), mute: toggleMute, full: toggleFull, mini: toggleMini, reload: reloadChannel, alert: toggleAlert };
   $("#controls").addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]");
     if (b) actions[b.dataset.act]();
@@ -1082,6 +1115,8 @@
     else if (key === "ArrowDown" || key === "PageDown") changeChannel(1);
     else if (key === "m" || key === "M") toggleMute();
     else if (key === "f" || key === "F") toggleFull();
+    else if (key === "p" || key === "P") toggleMini();
+    else if (key === "Escape" && mini) toggleMini();
     else if (key === "r" || key === "R") reloadChannel();
     else if ((key === "a" || key === "A") && desktop) toggleAlert();
     else return false;

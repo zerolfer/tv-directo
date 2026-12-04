@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, shell, Notification } = require("electron");
+const { app, BrowserWindow, session, ipcMain, shell, Notification, screen } = require("electron");
 const path = require("path");
 const { Shield } = require("./shield");
 const adWatch = require("./adwatch");
@@ -84,6 +84,37 @@ ipcMain.handle("live:check", async (_e, targets) =>
   Promise.all((targets || []).slice(0, 60).map((t) => liveCheck.check(t)))
 );
 
+// Ventana flotante: la ventana se encoge a solo el vídeo (la página oculta el
+// resto) y se queda siempre encima, abajo a la derecha. Al volver, recupera
+// su tamaño y sitio; la siguiente vez, la flotante sale donde la dejaste.
+let normal = null;
+let miniBounds = null;
+ipcMain.handle("mini:set", (_e, on) => {
+  if (!win || win.isDestroyed()) return false;
+  if (on && !normal) {
+    if (win.isFullScreen()) win.setFullScreen(false);
+    normal = { bounds: win.getNormalBounds(), max: win.isMaximized() };
+    if (normal.max) win.unmaximize();
+    win.setMinimumSize(320, 200);
+    if (miniBounds) win.setBounds(miniBounds);
+    else {
+      win.setContentSize(480, 270);
+      const [w, h] = win.getSize();
+      const wa = screen.getDisplayMatching(normal.bounds).workArea;
+      win.setPosition(wa.x + wa.width - w - 24, wa.y + wa.height - h - 24);
+    }
+    win.setAlwaysOnTop(true, "floating");
+  } else if (!on && normal) {
+    miniBounds = win.getBounds();
+    win.setAlwaysOnTop(false);
+    win.setMinimumSize(800, 500);
+    win.setBounds(normal.bounds);
+    if (normal.max) win.maximize();
+    normal = null;
+  }
+  return on;
+});
+
 // Guía de programación (qué echan ahora), recortada a las próximas horas
 const epg = require("../lib/epg");
 ipcMain.handle("epg:get", () => epg.slim().catch(() => null));
@@ -110,7 +141,7 @@ app.on("web-contents-created", (_e, contents) => {
     // web (si no, atresplayer/Twitch se quedarían con la tecla)
     contents.on("before-input-event", (ev, input) => {
       if (input.type !== "keyDown" || input.control || input.alt || input.meta) return;
-      if (!["m", "M", "f", "F", "r", "R", "a", "A", "PageUp", "PageDown"].includes(input.key)) return;
+      if (!["m", "M", "f", "F", "p", "P", "r", "R", "a", "A", "PageUp", "PageDown"].includes(input.key)) return;
       ev.preventDefault();
       contents.hostWebContents?.send("shortcut", input.key);
     });

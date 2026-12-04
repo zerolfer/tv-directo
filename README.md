@@ -67,6 +67,10 @@ La app instalada busca versiones nuevas en las releases de GitHub al arrancar y 
 
 Para publicar una versión: subir la versión en `package.json`, `npm run dist` y crear la release `vX.Y.Z` con estos tres ficheros de `dist/`: `TV-en-Directo-Setup-X.Y.Z.exe`, su `.exe.blockmap` y `latest.yml` (sin `latest.yml` las apps instaladas no ven la versión nueva).
 
+## Ventana flotante
+
+Botón «⧉ Flotante» o tecla P. En la app de escritorio, la propia ventana se queda en solo el vídeo (480×270, abajo a la derecha, siempre encima de las demás); se puede mover y cambiar de tamaño, y todo sigue funcionando (bloqueador, «Publicidad», atajos). Su barra de título dice el canal y lo que echan. Para volver: ⤢ en la esquina, Esc o P; la siguiente vez, la flotante sale donde la dejaste. En la web es la imagen en imagen del navegador, y solo con los canales del reproductor propio (el botón no sale en los demás ni en navegadores que no la tienen).
+
 ## Si se va internet
 
 Si se corta la conexión (corte de luz, router reiniciándose…), el canal no se da por perdido ni salta a otra fuente: a los ~10 s de quedarse parado el vídeo sale «Sin conexión a internet» y, en cuanto vuelve, el canal se pone solo. Si el vídeo se congela teniendo internet, a los 30 s se recarga. La conexión se comprueba con una petición mínima a `gstatic.com/generate_204` (con wifi pero sin internet, el navegador dice que está en línea). Los reproductores web (Twitch, YouTube…) se recargan cuando el sistema avisa de que ha vuelto la conexión.

@@ -204,6 +204,15 @@ body.reordering, body.reordering * { cursor: grabbing !important; }
 /* Móvil: pantalla completa solo del vídeo, a toda la pantalla */
 .player:fullscreen { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0; }
 .player:fullscreen .watch-pill { display: none; }
+
+/* Ventana flotante (app de escritorio): la ventana se queda en solo el vídeo */
+.mini-exit { display: none; }
+body.mini .app { display: block; height: 100vh; }
+body.mini .sidebar, body.mini .controls, body.mini .now, body.mini .hint, body.mini .app-banner { display: none !important; }
+body.mini .stage { padding: 0 !important; height: 100vh; overflow: hidden; }
+body.mini .player { height: 100vh; max-height: none; aspect-ratio: auto; border-radius: 0; }
+body.mini .mini-exit { display: flex; align-items: center; justify-content: center; position: absolute; top: 8px; right: 8px; z-index: 8; width: 32px; height: 32px; border-radius: 8px; border: 0; background: rgba(13, 15, 20, .7); color: var(--text); font-size: 18px; cursor: pointer; opacity: .55; }
+body.mini .mini-exit:hover { opacity: 1; }
 /* Móvil a pantalla completa: al cambiar de canal deslizando, su nombre un momento */
 .zap { position: absolute; top: 12px; left: 12px; z-index: 7; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 8px 12px 8px 8px; border-radius: 10px; background: rgba(13, 15, 20, .78); pointer-events: none; }
 .zap img { width: 32px; height: 32px; border-radius: 6px; object-fit: contain; background: #fff; }
