@@ -327,6 +327,7 @@
 
   function render() {
     $("#filters").hidden = tab === "favoritos";
+    listEl.dataset.tab = tab;
     let html = "";
     flat = [];
 
@@ -600,6 +601,64 @@
   listEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.classList.contains("channel")) e.target.click();
   });
+
+  // Ordenar favoritos arrastrando. Ratón: pulsar y mover. Táctil: mantener
+  // pulsado un momento y mover (así deslizar sigue desplazando la lista).
+  let drag = null;
+  let skipClick = false;
+  listEl.addEventListener("pointerdown", (e) => {
+    if (tab !== "favoritos" || e.button !== 0 || e.target.closest("[data-star]")) return;
+    const li = e.target.closest(".channel");
+    if (!li) return;
+    drag = { li, id: e.pointerId, x: e.clientX, y: e.clientY, on: false, touch: e.pointerType !== "mouse" };
+    if (drag.touch) drag.timer = setTimeout(() => startDrag(), 350);
+  });
+  function startDrag() {
+    if (!drag) return;
+    drag.on = true;
+    drag.li.classList.add("dragging");
+    document.body.classList.add("reordering");
+    if (drag.touch) navigator.vibrate?.(15);
+  }
+  function endDrag(cancelled) {
+    if (!drag) return;
+    clearTimeout(drag.timer);
+    const was = drag.on;
+    drag.li.classList.remove("dragging");
+    document.body.classList.remove("reordering");
+    drag = null;
+    if (!was) return;
+    skipClick = true;
+    setTimeout(() => (skipClick = false), 0);
+    if (cancelled) return render();
+    const order = [...listEl.querySelectorAll(".channel")].map((li) => li.dataset.id);
+    favorites = [...order, ...favorites.filter((id) => !order.includes(id))];
+    save(LS.fav, favorites);
+    render();
+  }
+  window.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on) {
+      const moved = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
+      if (drag.touch) { if (moved > 8) endDrag(); return; } // estaba desplazando
+      if (moved < 6) return;
+      startDrag();
+    }
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".channel");
+    if (over && over !== drag.li && over.parentNode === drag.li.parentNode) {
+      const r = over.getBoundingClientRect();
+      over.parentNode.insertBefore(drag.li, e.clientY > r.top + r.height / 2 ? over.nextSibling : over);
+    }
+    const lr = listEl.getBoundingClientRect();
+    if (e.clientY < lr.top + 30) listEl.scrollBy(0, -12);
+    else if (e.clientY > lr.bottom - 30) listEl.scrollBy(0, 12);
+  });
+  window.addEventListener("pointerup", (e) => drag && e.pointerId === drag.id && endDrag());
+  window.addEventListener("pointercancel", (e) => drag && e.pointerId === drag.id && endDrag(true));
+  // Mientras se arrastra con el dedo, que la página no se desplace
+  listEl.addEventListener("touchmove", (e) => drag?.on && e.preventDefault(), { passive: false });
+  listEl.addEventListener("click", (e) => { if (skipClick) e.stopImmediatePropagation(); }, true);
+  listEl.addEventListener("contextmenu", (e) => { if (tab === "favoritos" && e.target.closest(".channel")) e.preventDefault(); });
   favBtn.addEventListener("click", () => current && toggleFavorite(current.id));
   sourcesEl.addEventListener("click", (e) => {
     const b = e.target.closest("[data-src]");

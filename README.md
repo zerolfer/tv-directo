@@ -68,6 +68,10 @@ Los streamers de Twitch y los canales «solo a ratos» de TDTChannels se marcan 
 - Twitch: su página pública. YouTube: la página `/live` del canal (apunta a un vídeo solo si está emitiendo). `.m3u8`: si el enlace responde con vídeo.
 - La lógica está en `lib/live-check.js`. En la app la usa Electron (`live:check`); en la web, los `.m3u8` los mira el navegador y Twitch/YouTube la función de Vercel `api/live.js`.
 
+## Ordenar favoritos
+
+En «★ Favoritos», arrastra un canal para cambiarlo de sitio (en el móvil, mantenlo pulsado un momento y luego arrastra).
+
 ## Pantalla completa en el móvil
 
 En pantallas táctiles, «Pantalla completa» pone solo el vídeo, sin botones, y gira a horizontal (Android). En iPhone usa el reproductor del sistema, que gira solo.

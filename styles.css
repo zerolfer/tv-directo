@@ -95,6 +95,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 
 /* Estado de streamers */
 .channel.live .name small { color: #ff6b76; }
+/* Ordenar favoritos arrastrando */
+.channel-list[data-tab="favoritos"] .channel { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.channel.dragging { background: var(--panel-2); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); position: relative; z-index: 1; }
+body.reordering, body.reordering * { cursor: grabbing !important; }
 .channel.offline { opacity: .55; }
 .channel.offline:hover, .channel.offline.active { opacity: 1; }
 
