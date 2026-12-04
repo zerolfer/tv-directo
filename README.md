@@ -61,6 +61,17 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 - Publicada en https://tv-directo.vercel.app.
 - En Vercel: importar el repositorio, «Framework Preset: Other» y desplegar. Cada push a `main` lo vuelve a publicar.
 
+## ¿Está emitiendo?
+
+Los streamers de Twitch y los canales «solo a ratos» de TDTChannels se marcan «● En directo» o «Sin emitir», y los que emiten salen primero en su grupo. Solo se miran los que están a la vista (favoritos, grupos abiertos, búsqueda) y el que estás viendo, cada uno como mucho cada 3 minutos.
+
+- Twitch: su página pública. YouTube: la página `/live` del canal (apunta a un vídeo solo si está emitiendo). `.m3u8`: si el enlace responde con vídeo.
+- La lógica está en `lib/live-check.js`. En la app la usa Electron (`live:check`); en la web, los `.m3u8` los mira el navegador y Twitch/YouTube la función de Vercel `api/live.js`.
+
+## Pantalla completa en el móvil
+
+En pantallas táctiles, «Pantalla completa» pone solo el vídeo, sin botones, y gira a horizontal (Android). En iPhone usa el reproductor del sistema, que gira solo.
+
 ## Escudo (bloqueador integrado)
 
 Solo en la app de escritorio. Es el botón 🛡 de arriba a la izquierda: muestra cuántas peticiones lleva bloqueadas y al pulsarlo se activa o desactiva.

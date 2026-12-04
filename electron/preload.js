@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld("tvApp", {
   onNotifyClick: (fn) => ipcRenderer.on("notify:click", (_e, tag) => fn(tag)),
   onAdState: (fn) => ipcRenderer.on("ad:state", (_e, on) => fn(on)),
   onShortcut: (fn) => ipcRenderer.on("shortcut", (_e, key) => fn(key)),
-  twitchLive: (logins) => ipcRenderer.invoke("twitch:live", logins),
+  liveCheck: (targets) => ipcRenderer.invoke("live:check", targets),
   shield: {
     get: () => ipcRenderer.invoke("shield:get"),
     set: (on) => ipcRenderer.invoke("shield:set", on),

@@ -77,23 +77,12 @@ ipcMain.handle("shield:set", async (_e, on) => {
   return shield.state();
 });
 
-// ¿Qué streamers de Twitch están en directo? Leemos su página pública
-// (desde aquí no hay restricciones CORS como en la interfaz).
-ipcMain.handle("twitch:live", async (_e, logins) => {
-  const check = async (login) => {
-    try {
-      const res = await fetch(`https://www.twitch.tv/${encodeURIComponent(login)}`, {
-        headers: { "user-agent": app.userAgentFallback, "accept-language": "es-ES" },
-        signal: AbortSignal.timeout(15000),
-      });
-      const html = await res.text();
-      return [login, html.includes('"isLiveBroadcast":true')];
-    } catch {
-      return [login, null]; // desconocido
-    }
-  };
-  return Object.fromEntries(await Promise.all((logins || []).slice(0, 50).map(check)));
-});
+// ¿Están emitiendo? Streamers de Twitch, canales de YouTube y .m3u8 de los
+// canales «solo a ratos» (desde aquí no hay restricciones CORS).
+const liveCheck = require("../lib/live-check");
+ipcMain.handle("live:check", async (_e, targets) =>
+  Promise.all((targets || []).slice(0, 60).map((t) => liveCheck.check(t)))
+);
 
 app.on("web-contents-created", (_e, contents) => {
   // Seguridad: los <webview> siempre en la sesión aislada y sin Node

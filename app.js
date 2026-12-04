@@ -206,7 +206,7 @@
         out.push({ kind: "embed", label: "Web", url: o.url });
       } else if (o.format === "youtube") {
         const u = youtubeEmbed(o.url);
-        if (u) out.push({ kind: "embed", label: "YouTube", url: u });
+        if (u) out.push({ kind: "embed", label: "YouTube", url: u, yt: o.url });
       }
     }
     // Sin emisión pública pero con web oficial ("EXTA"): la web es la fuente
@@ -379,6 +379,7 @@
         img.replaceWith(s);
       };
     });
+    if (window.__ready) refreshLiveSoon(); // canales que acaban de quedar a la vista
   }
 
   const currentSource = () => current?.sources[sourceIdx];
@@ -817,14 +818,27 @@
   window.__state = () => ({ current: current?.id, bg: bg && { channel: bg.channel.id, adPlaying: bg.adPlaying, back: bg.back, armed: bg.armed }, webviews: document.querySelectorAll("webview").length, frameUrl: frame.getAttribute?.("src"), pill: $("#watch-pill").hidden ? null : $("#watch-pill").innerText.replace(/\s+/g, " ").trim() });
 
   // Pantalla completa de toda la zona de TV: así los botones siguen visibles
+  // En el ordenador, pantalla completa = vídeo + botones (.stage). En el móvil,
+  // solo el vídeo, girado en horizontal (los botones quitarían sitio).
+  const touch = matchMedia("(pointer: coarse)").matches;
   function toggleFull() {
-    document.fullscreenElement ? document.exitFullscreen() : $(".stage").requestFullscreen?.();
+    if (document.fullscreenElement) { document.exitFullscreen(); return; }
+    if (!touch) { $(".stage").requestFullscreen?.(); return; }
+    const player = $("#player");
+    if (player.requestFullscreen) {
+      player.requestFullscreen({ navigationUI: "hide" })
+        .then(() => screen.orientation?.lock?.("landscape"))
+        .catch(() => {});
+    } else if (!video.hidden && video.webkitEnterFullscreen) {
+      video.webkitEnterFullscreen(); // iPhone: el reproductor del sistema, que ya gira solo
+    }
   }
   document.addEventListener("fullscreenchange", () => {
     const b = $("#full-btn");
     const on = !!document.fullscreenElement;
     b.querySelector(".lbl").textContent = on ? "Salir" : "Pantalla completa";
     b.classList.toggle("on", on);
+    if (!on) screen.orientation?.unlock?.();
   });
 
   function reloadChannel() { if (current) play(current, sourceIdx); }
@@ -890,21 +904,89 @@
   // Teclas pulsadas con el foco dentro del reproductor web (escritorio)
   window.tvApp?.onShortcut?.((key) => handleKey(key));
 
-  // ---------- Streamers en directo (solo escritorio) ----------
-  async function refreshLive() {
-    if (!window.tvApp?.twitchLive) return;
-    const byLogin = {};
-    for (const c of channels) {
-      const t = c.sources.find((s) => s.twitch);
-      if (t) byLogin[t.twitch] = c;
-    }
-    const logins = Object.keys(byLogin);
-    if (!logins.length) return;
-    const res = await window.tvApp.twitchLive(logins);
-    for (const [login, live] of Object.entries(res)) if (live !== null) byLogin[login].live = live;
-    render();
-    updateNow();
+  // ---------- ¿Está emitiendo? (streamers y canales «solo a ratos») ----------
+  // Solo se miran los canales a la vista (favoritos y grupos abiertos) y el
+  // que se está viendo, y cada uno como mucho cada 3 minutos.
+  //   - Twitch: la página del streamer.          - YouTube: su página /live.
+  //   - .m3u8: si el enlace responde con vídeo.
+  // En la app lo hace Electron (sin CORS). En la web, los .m3u8 los mira el
+  // navegador y Twitch/YouTube la función de Vercel /api/live.
+  const LIVE_EVERY = 3 * 60 * 1000;
+  const liveCheckedAt = new Map(); // id -> cuándo se miró
+
+  function liveTarget(c) {
+    const tw = c.sources.find((s) => s.twitch);
+    if (tw) return { type: "twitch", key: tw.twitch };
+    if (!c.eventual) return null;
+    const hls = c.sources.find((s) => s.kind === "hls" && s.url);
+    if (hls) return { type: "hls", key: hls.url };
+    const yt = c.sources.find((s) => s.yt);
+    if (yt) return { type: "yt", key: yt.yt };
+    return null;
   }
+
+  // Web: ¿el .m3u8 responde con vídeo? (null si el navegador no puede saberlo)
+  async function hlsLiveWeb(url) {
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) return false;
+      const txt = await r.text();
+      if (!txt.includes("#EXTM3U")) return false;
+      if (txt.includes("#EXTINF")) return true;
+      const variant = txt.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#"));
+      if (!variant) return false;
+      const v = await fetch(new URL(variant, url), { cache: "no-store" });
+      return v.ok && (await v.text()).includes("#EXTINF");
+    } catch { return null; } // CORS o red: desconocido
+  }
+
+  async function checkLiveWeb(t) {
+    if (t.type === "hls") return hlsLiveWeb(t.key);
+    try {
+      const r = await fetch(`/api/live?type=${t.type}&key=${encodeURIComponent(t.key)}`);
+      if (!r.ok) return null;
+      return (await r.json()).live ?? null;
+    } catch { return null; }
+  }
+
+  let liveBusy = false;
+  async function refreshLive() {
+    if (liveBusy) return;
+    const now = Date.now();
+    const pool = new Map();
+    for (const c of [...flat, ...favorites.map((id) => channels.find((x) => x.id === id)), current]) {
+      if (!c || pool.has(c.id)) continue;
+      const t = liveTarget(c);
+      if (t && now - (liveCheckedAt.get(c.id) || 0) >= LIVE_EVERY) pool.set(c.id, { c, t });
+    }
+    if (!pool.size) return;
+    liveBusy = true;
+    try {
+      const items = [...pool.values()];
+      items.forEach(({ c }) => liveCheckedAt.set(c.id, now));
+      let results;
+      if (window.tvApp?.liveCheck) {
+        results = await window.tvApp.liveCheck(items.map(({ t }) => t));
+      } else {
+        results = [];
+        for (let i = 0; i < items.length; i += 6) {
+          results.push(...(await Promise.all(items.slice(i, i + 6).map(({ t }) => checkLiveWeb(t)))));
+        }
+      }
+      let changed = false;
+      items.forEach(({ c }, i) => {
+        const live = results[i];
+        if (live === null || live === undefined || c.live === live) return;
+        c.live = live;
+        changed = true;
+      });
+      if (changed) { render(); updateNow(); }
+    } finally { liveBusy = false; }
+  }
+
+  // Al abrir un grupo o cambiar de pestaña, mirar lo que acaba de aparecer
+  let liveTimer = null;
+  function refreshLiveSoon() { clearTimeout(liveTimer); liveTimer = setTimeout(refreshLive, 600); }
 
   // Para pruebas automáticas (electron/smoke.js)
   window.__play = (id) => { const c = channels.find((x) => x.id === id); if (c) play(c); };
@@ -930,6 +1012,6 @@
   loadTdt().then(async () => {
     await refreshLive();
     window.__ready = true;
-    setInterval(refreshLive, 3 * 60 * 1000);
+    setInterval(refreshLive, 60 * 1000); // cada canal, como mucho cada LIVE_EVERY
   });
 })();
