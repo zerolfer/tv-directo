@@ -1,0 +1,15 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("tvApp", {
+  isDesktop: true,
+  notify: (n) => ipcRenderer.invoke("notify", n),
+  onNotifyClick: (fn) => ipcRenderer.on("notify:click", (_e, tag) => fn(tag)),
+  onAdState: (fn) => ipcRenderer.on("ad:state", (_e, on) => fn(on)),
+  onShortcut: (fn) => ipcRenderer.on("shortcut", (_e, key) => fn(key)),
+  twitchLive: (logins) => ipcRenderer.invoke("twitch:live", logins),
+  shield: {
+    get: () => ipcRenderer.invoke("shield:get"),
+    set: (on) => ipcRenderer.invoke("shield:set", on),
+    onChange: (fn) => ipcRenderer.on("shield:state", (_e, s) => fn(s)),
+  },
+});

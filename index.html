@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TV en Directo</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="assets/favicon.png" />
+  <script src="vendor/hls.min.js"></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <header class="brand">
+        <span class="dot"></span>
+        <h1>TV en Directo</h1>
+        <button id="shield-btn" class="shield" hidden title="Bloqueador de anuncios, rastreadores y avisos de cookies">
+          🛡 <b id="shield-count">0</b>
+        </button>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="favoritos" role="tab">★ Favoritos</button>
+        <button class="tab" data-tab="todos" role="tab">Todos</button>
+      </nav>
+
+      <div class="filters" id="filters">
+        <input id="search" type="search" placeholder="Buscar canal…" autocomplete="off" />
+        <select id="region" title="Tu comunidad aparece arriba en la lista"></select>
+      </div>
+
+      <ul class="channel-list" id="channel-list"></ul>
+      <p class="status" id="list-status"></p>
+    </aside>
+
+    <main class="stage">
+      <div class="player" id="player">
+        <video id="video" controls autoplay playsinline></video>
+        <iframe id="frame" allow="autoplay; encrypted-media; fullscreen" allowfullscreen hidden></iframe>
+        <div class="overlay" id="overlay" hidden></div>
+        <div class="ad-screen" id="ad-screen" hidden>Publicidad</div>
+        <div class="watch-pill" id="watch-pill" hidden></div>
+      </div>
+
+      <div class="controls" id="controls">
+        <button class="ctl" data-act="prev" title="Canal anterior (↑ / RePág)"><span class="ico">▲</span><span class="lbl">Anterior</span></button>
+        <button class="ctl" data-act="next" title="Canal siguiente (↓ / AvPág)"><span class="ico">▼</span><span class="lbl">Siguiente</span></button>
+        <button class="ctl" data-act="mute" id="mute-btn" title="Silenciar (M)"><span class="ico">🔊</span><span class="lbl">Silenciar</span></button>
+        <button class="ctl" data-act="reload" title="Recargar el canal (R)"><span class="ico">⟳</span><span class="lbl">Recargar</span></button>
+        <button class="ctl" data-act="alert" id="alert-btn" hidden title="Avisar cuando acabe la publicidad (A)"><span class="ico">🔕</span><span class="lbl">Aviso publi</span></button>
+        <button class="ctl" data-act="full" id="full-btn" title="Pantalla completa (F)"><span class="ico">⛶</span><span class="lbl">Pantalla completa</span></button>
+      </div>
+
+      <section class="now">
+        <img id="now-logo" alt="" />
+        <div class="now-text">
+          <h2 id="now-name">Elige un canal</h2>
+          <p id="now-meta"></p>
+        </div>
+        <div class="now-actions">
+          <div id="sources" class="sources"></div>
+          <button id="fav-btn" class="btn" hidden>☆ Favorito</button>
+          <a id="web-btn" class="btn" target="_blank" rel="noopener" hidden>Web oficial ↗</a>
+        </div>
+      </section>
+      <p class="hint">Atajos de teclado: ↑/↓ o RePág/AvPág cambiar canal · M silenciar · F pantalla completa · R recargar · A aviso fin de publi</p>
+    </main>
+  </div>
+
+  <script src="channels.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

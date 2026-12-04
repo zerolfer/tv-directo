@@ -1,0 +1,70 @@
+# TV en Directo
+
+Web para ver la televisión española en directo: selector de canales, lista completa con búsqueda y categorías, y favoritos guardados en el navegador.
+
+## Arrancar
+
+App de escritorio (recomendada, con el escudo integrado), desde `tv-directo/`:
+
+```powershell
+npm install
+npm start
+```
+
+Instalador de Windows (genera `dist/TV en Directo Setup X.exe`; se instala para tu usuario, sin permisos de administrador, con accesos directos en el escritorio y el menú Inicio):
+
+```powershell
+npm run dist
+```
+
+Para actualizar la app instalada tras cambiar el código: `npm run dist` y vuelve a ejecutar el instalador. Se desinstala desde Configuración → Aplicaciones.
+
+Versión web (sin escudo; Antena 3 y La Sexta mostrarán el aviso de cookies):
+
+```powershell
+npm run web
+```
+
+y abre http://localhost:8765.
+
+## Cómo funciona
+
+| Canal | Fuente |
+|---|---|
+| La 1, La 2, 24h | Emisión oficial de RTVE en abierto (HLS), reproducida con hls.js |
+| Antena 3, La Sexta | Reproductor oficial de atresplayer.com dentro de la app. La app pulsa «Directo» por ti |
+| TPA7 | Solo emite desde rtpa.es: la app carga esa web y amplía su reproductor a toda la pantalla |
+| Streamers | Twitch (y YouTube como fuente alternativa). La app de escritorio marca quién está en directo |
+| Resto | Lista pública de [TDTChannels](https://github.com/LaQuay/TDTChannels) (solo emisiones oficiales), cargada al iniciar |
+
+- La lista «Todos» está agrupada en secciones plegables: Principales, tu comunidad, Nacionales, Noticias, Deportes, Infantiles, Streamers, Eventos y Otras comunidades. «Mi comunidad» se elige en el desplegable (por defecto Asturias).
+- Si un canal tiene varias fuentes (p. ej. Twitch y YouTube), aparecen botones para cambiar de una a otra.
+- Los canales principales están en `channels.js` (`CORE_CHANNELS`), con sus logos oficiales en `assets/logos/`. Las correcciones a canales de TDTChannels van en `OVERRIDES` y los grupos en `GROUPS`.
+- Los favoritos y el último canal visto se guardan en `localStorage`.
+- Si una emisión falla, se prueba la siguiente URL alternativa del canal.
+- Algunas emisiones solo se pueden ver desde España (GEO).
+- Atajos de teclado: ↑/↓ o RePág/AvPág cambiar canal · F pantalla completa · M silenciar · R recargar · A aviso fin de publi.
+
+## Escudo (bloqueador integrado)
+
+Solo en la app de escritorio. Es el botón 🛡 de arriba a la izquierda: muestra cuántas peticiones lleva bloqueadas y al pulsarlo se activa o desactiva.
+
+- Usa [Ghostery adblocker](https://github.com/ghostery/adblocker) con las listas completas: anuncios, rastreadores y avisos de cookies (EasyList, EasyPrivacy, uBlock annoyances). Las listas se guardan en caché y se renuevan cada 3 días.
+- Además, un CSS propio (`electron/shield.js`) oculta los avisos de cookies más comunes (Didomi, OneTrust, Sourcepoint…) y devuelve el scroll a la página.
+- **Atresplayer**: si se bloquea su publicidad, detecta el bloqueador y se niega a emitir. Por eso en `atresplayer.com` el escudo deja pasar los anuncios (`ADS_ALLOWED`), pero sigue ocultando el aviso de cookies.
+
+Prueba automática de un canal (guarda capturas en la carpeta temporal):
+
+```powershell
+$env:TV_SMOKE="antena3"; npx electron .
+```
+
+## Publicidad de atresplayer (app de escritorio)
+
+- Durante los anuncios que mete atresplayer, el vídeo se tapa con una pantalla «Publicidad» y se silencia. Al terminar se quita sola.
+- **Cambiar de canal durante la publicidad**: el canal que dejas sigue cargado en segundo plano (invisible y en silencio) y arriba del vídeo aparece «Antena 3 en publicidad». Cuando su publicidad termina, cambia a «Antena 3 ha vuelto · Volver»; al volver, el canal aparece al instante sin recargar. Se vigila como mucho 15 minutos, y 3 minutos más tras volver de la publicidad.
+- **Aviso** (botón 🔔 o tecla A, o «Avisarme» en el aviso flotante): solo se puede poner durante la publicidad y vale para ese corte; no se guarda de una vez para otra. Al acabar suena un aviso y, si no estás mirando la app, sale una notificación de Windows; al pulsarla vuelves al canal.
+
+## Vigilante de emisiones web
+
+En los canales que van por reproductor web (YouTube, Twitch, atresplayer…), la app comprueba cada 10 s que el vídeo avanza. Si lleva unos 30 s parado o en error (sin que lo hayas pausado tú ni sea publicidad), recarga el canal sola, como mucho una vez por minuto y hasta 5 veces seguidas.

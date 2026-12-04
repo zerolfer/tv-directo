@@ -1,0 +1,177 @@
+const { app, BrowserWindow, session, ipcMain, shell, Notification } = require("electron");
+const path = require("path");
+const { Shield } = require("./shield");
+const adWatch = require("./adwatch");
+
+// Sesión aislada y persistente para los reproductores web (cookies, login…)
+const PARTITION = "persist:tv";
+
+// Algunos servicios rechazan el user-agent de Electron: nos presentamos como Chrome
+app.userAgentFallback = app.userAgentFallback
+  .replace(/\s*Electron\/\S+/, "")
+  .replace(/\s*tv-directo\/\S+/, "");
+
+let win;
+let shield;
+
+// Necesario para que Windows muestre las notificaciones con el nombre de la app
+// (en desarrollo usamos otro, para que Windows no confunda el Electron de pruebas
+// con la app instalada y le ponga su nombre e icono)
+app.setAppUserModelId(app.isPackaged ? "es.local.tvdirecto" : "es.local.tvdirecto.dev");
+
+async function createWindow() {
+  const tvSession = session.fromPartition(PARTITION);
+  tvSession.setUserAgent(app.userAgentFallback);
+  shield = await new Shield(tvSession, app.getPath("userData")).init();
+
+  win = new BrowserWindow({
+    width: 1400,
+    height: 860,
+    minWidth: 800,
+    minHeight: 500,
+    title: "TV en Directo",
+    backgroundColor: "#0d0f14",
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, "..", "assets", "icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      webviewTag: true,
+    },
+  });
+
+  shield.onChange((s) => win && !win.isDestroyed() && win.webContents.send("shield:state", s));
+  win.loadFile(path.join(__dirname, "..", "index.html"));
+
+  if (process.env.TV_SMOKE && !app.isPackaged) require("./smoke")(win, process.env.TV_SMOKE);
+}
+
+// Aviso de fin de publicidad: notificación de Windows y parpadeo en la barra
+// de tareas, solo si no estás mirando la app (si la estás mirando basta el sonido).
+ipcMain.handle("notify", (_e, { title, body, tag } = {}) => {
+  if (!win || win.isDestroyed()) return false;
+  const watching = win.isFocused() && !win.isMinimized();
+  if (watching && !process.env.TV_FORCE_NOTIFY) return false;
+  win.flashFrame(true);
+  if (!Notification.isSupported()) return false;
+  const n = new Notification({
+    title: String(title || "TV en Directo"),
+    body: String(body || ""),
+    icon: path.join(__dirname, "..", "assets", "icon.png"),
+    silent: true, // ya suena el aviso de la app
+  });
+  n.on("click", () => {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    if (tag) win.webContents.send("notify:click", tag);
+  });
+  n.show();
+  if (process.env.TV_AD_DEBUG) console.log("[aviso] notificación:", title);
+  return true;
+});
+
+ipcMain.handle("shield:get", () => shield.state());
+ipcMain.handle("shield:set", async (_e, on) => {
+  await shield.setEnabled(on);
+  return shield.state();
+});
+
+// ¿Qué streamers de Twitch están en directo? Leemos su página pública
+// (desde aquí no hay restricciones CORS como en la interfaz).
+ipcMain.handle("twitch:live", async (_e, logins) => {
+  const check = async (login) => {
+    try {
+      const res = await fetch(`https://www.twitch.tv/${encodeURIComponent(login)}`, {
+        headers: { "user-agent": app.userAgentFallback, "accept-language": "es-ES" },
+        signal: AbortSignal.timeout(15000),
+      });
+      const html = await res.text();
+      return [login, html.includes('"isLiveBroadcast":true')];
+    } catch {
+      return [login, null]; // desconocido
+    }
+  };
+  return Object.fromEntries(await Promise.all((logins || []).slice(0, 50).map(check)));
+});
+
+app.on("web-contents-created", (_e, contents) => {
+  // Seguridad: los <webview> siempre en la sesión aislada y sin Node
+  contents.on("will-attach-webview", (_ev, prefs, params) => {
+    delete prefs.preload;
+    prefs.nodeIntegration = false;
+    prefs.contextIsolation = true;
+    params.partition = PARTITION;
+  });
+
+  if (contents.getType() === "webview") {
+    // CSS anti-cookies en la página principal y en todos sus iframes
+    contents.on("dom-ready", () => {
+      shield?.applyCss(contents);
+      autoPlay(contents);
+    });
+    contents.on("did-frame-finish-load", () => shield?.applyCss(contents));
+    // Aviso de anuncios (atresplayer) para taparlos con la pantalla «Publicidad»
+    adWatch.attach(contents);
+    // Los atajos de la app funcionan aunque el foco esté dentro del reproductor
+    // web (si no, atresplayer/Twitch se quedarían con la tecla)
+    contents.on("before-input-event", (ev, input) => {
+      if (input.type !== "keyDown" || input.control || input.alt || input.meta) return;
+      if (!["m", "M", "f", "F", "r", "R", "a", "A", "PageUp", "PageDown"].includes(input.key)) return;
+      ev.preventDefault();
+      contents.hostWebContents?.send("shortcut", input.key);
+    });
+    // Ventanas emergentes (p. ej. login) dentro de la app, misma sesión
+    contents.setWindowOpenHandler(({ url }) => {
+      if (!/^https?:/.test(url)) return { action: "deny" };
+      return { action: "allow", overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 900, height: 750 } };
+    });
+  }
+
+  // La ventana principal nunca navega fuera de la app
+  if (contents.getType() === "window") {
+    contents.on("will-navigate", (ev, url) => {
+      if (!url.startsWith("file://")) {
+        ev.preventDefault();
+        shell.openExternal(url);
+      }
+    });
+  }
+});
+
+// En atresplayer la página del directo muestra una portada con un botón
+// «Directo»: lo pulsamos nosotros para que el canal empiece solo.
+// Los controles de atresplayer oscurecen el vídeo con un degradado mientras
+// están visibles (y con el ratón encima no se ocultan nunca). La app ya tiene
+// sus propios botones, así que ocultamos los suyos. Subtítulos y avisos se quedan.
+const ATRES_UI_CSS = `
+.player-ui-uicontainer::before, .player-ui-uicontainer::after, .player-top-bar::before
+{ display: none !important; background: none !important; }
+/* Invisibles pero presentes: el detector de anuncios sigue pudiendo leer
+   la etiqueta «Publicidad» aunque estuviera dentro de alguna de estas barras */
+.player-top-bar > *, .player-controlbar, .player-mosca
+{ opacity: 0 !important; pointer-events: none !important; }
+
+/* Fondo negro al 75 % que se queda encima del vídeo (el del aviso de cookies,
+   que el escudo oculta, deja su fondo puesto) */
+div[class*="StyledGlobalWrapper"] > div[class*="StyledBackground"]:empty
+{ display: none !important; }
+`;
+
+function autoPlay(contents) {
+  if (!/atresplayer\.com\/directos\//.test(contents.getURL())) return;
+  contents.insertCSS(ATRES_UI_CSS, { cssOrigin: "user" }).catch(() => {});
+  contents
+    .executeJavaScript(`(() => {
+      let tries = 0;
+      const t = setInterval(() => {
+        const btn = [...document.querySelectorAll('button, a')].find(b => b.textContent.trim() === 'Directo');
+        if (btn || document.querySelector('video') || ++tries > 40) clearInterval(t);
+        if (btn) btn.click();
+      }, 500);
+    })()`)
+    .catch(() => {});
+}
+
+app.whenReady().then(createWindow);
+app.on("window-all-closed", () => app.quit());

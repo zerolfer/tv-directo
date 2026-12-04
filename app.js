@@ -1,0 +1,819 @@
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const video = $("#video");
+  let frame = $("#frame");
+  const overlay = $("#overlay");
+  const listEl = $("#channel-list");
+  const statusEl = $("#list-status");
+  const searchEl = $("#search");
+  const regionEl = $("#region");
+  const favBtn = $("#fav-btn");
+  const webBtn = $("#web-btn");
+  const sourcesEl = $("#sources");
+  const desktop = !!window.tvApp?.isDesktop;
+
+  const LS = {
+    fav: "tvdirecto.favoritos",
+    last: "tvdirecto.ultimo",
+    region: "tvdirecto.comunidad",
+    open: "tvdirecto.gruposAbiertos",
+  };
+  const load = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } };
+  const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+  let channels = window.CORE_CHANNELS.map((c) => ({ ...c, group: "principales" }));
+  let regions = [];
+  let favorites = load(LS.fav, [...window.DEFAULT_FAVORITES]);
+  let myRegion = load(LS.region, window.DEFAULT_REGION);
+  let openGroups = new Set(load(LS.open, ["principales", "mi-comunidad"]));
+  let tab = "favoritos";
+  let current = null;
+  let sourceIdx = 0;
+  let hls = null;
+  let muted = false;
+  let adPlaying = false; // anuncio de la web en curso (atresplayer)
+  let adStart = 0;
+  let adEndTimer = null;
+  // Aviso de fin de publicidad: vale solo para el corte en curso y nunca se guarda,
+  // para que no se quede activado de una vez para otra.
+  let breakAlert = false;
+  localStorage.removeItem("tvdirecto.avisoPubli"); // ajuste antiguo (versiones 0.3.2-0.4.1)
+
+  // ---------- Escritorio: <webview> + escudo ----------
+  // El canal que dejaste en publicidad, vigilado en segundo plano (ver más abajo)
+  let bg = null;
+
+  function makeWebview() {
+    const wv = document.createElement("webview");
+    wv.setAttribute("partition", "persist:tv");
+    wv.setAttribute("allowpopups", "");
+    wv.hidden = true;
+    wv.addEventListener("dom-ready", () => {
+      if (wv === frame) { applyMute(); focusPlayer(); }
+      else if (bg && wv === bg.el) { try { wv.setAudioMuted(true); } catch {} }
+    });
+    return wv;
+  }
+
+  if (desktop) {
+    const wv = makeWebview();
+    frame.replaceWith(wv);
+    frame = wv;
+    setupShield();
+  }
+
+  async function setupShield() {
+    const btn = $("#shield-btn");
+    const paint = (s) => {
+      btn.hidden = false;
+      btn.classList.toggle("off", !s.enabled);
+      $("#shield-count").textContent = s.blocked > 999 ? "999+" : s.blocked;
+      btn.title = s.enabled
+        ? `Bloqueando anuncios, rastreadores y avisos de cookies${s.lists ? "" : " (solo avisos: listas no disponibles)"}`
+        : "Escudo desactivado";
+    };
+    let state = await window.tvApp.shield.get();
+    paint(state);
+    window.tvApp.shield.onChange((s) => { state = s; paint(s); });
+    btn.addEventListener("click", async () => {
+      state = await window.tvApp.shield.set(!state.enabled);
+      paint(state);
+      if (current && currentSource()?.kind !== "hls") frame.reload?.();
+    });
+  }
+
+  // En canales que solo emiten desde su web (p. ej. TPA) ampliamos el
+  // reproductor de esa web para que ocupe toda la pantalla.
+  function focusPlayer() {
+    if (!desktop || !current?.focus || currentSource()?.kind !== "web") return;
+    frame.executeJavaScript(`(${focusScript})(${JSON.stringify(current.focus)})`).catch(() => {});
+  }
+
+  // Se ejecuta dentro de la web del canal. Con "auto" busca el reproductor:
+  // el contenedor del vídeo más grande (video.js, flowplayer, jwplayer…).
+  function focusScript(sel) {
+    let n = 0;
+    const find = () => {
+      if (sel !== "auto") return document.querySelector(sel);
+      const vids = [...document.querySelectorAll("video")].sort((a, b) => b.clientWidth - a.clientWidth);
+      const v = vids[0];
+      if (!v || !v.clientWidth) return null;
+      return v.closest(".video-js, .flowplayer, .jwplayer, .vjs-player, [class*='player']") || v.parentElement;
+    };
+    const t = setInterval(() => {
+      const el = find();
+      if (!el && ++n < 40) return;
+      clearInterval(t);
+      if (!el) return;
+      el.setAttribute("data-tv-focus", "");
+      // Quitamos transformaciones de los ancestros: rompen position:fixed
+      // y ocultamos todo lo que no es el reproductor (cabeceras fijas, menús…)
+      for (let node = el; node && node !== document.body; node = node.parentElement) {
+        const p = node.parentElement;
+        if (!p) break;
+        for (const sib of p.children) {
+          if (sib !== node && !/^(SCRIPT|STYLE|LINK)$/.test(sib.tagName)) sib.style.setProperty("display", "none", "important");
+        }
+        if (p !== document.body) {
+          p.style.setProperty("transform", "none", "important");
+          p.style.setProperty("filter", "none", "important");
+          p.style.setProperty("contain", "none", "important");
+        }
+      }
+      const st = document.createElement("style");
+      st.textContent =
+        "[data-tv-focus]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483646!important;background:#000!important;margin:0!important;border-radius:0!important}" +
+        "[data-tv-focus] video{width:100%!important;height:100%!important;object-fit:contain!important}" +
+        "html,body{overflow:hidden!important}";
+      document.head.appendChild(st);
+      window.dispatchEvent(new Event("resize"));
+    }, 500);
+  }
+
+  // ---------- Favoritos ----------
+  function toggleFavorite(id) {
+    favorites = favorites.includes(id) ? favorites.filter((f) => f !== id) : [...favorites, id];
+    save(LS.fav, favorites);
+    render();
+    updateNow();
+  }
+
+  // ---------- Catálogo (TDTChannels) ----------
+  const slug = (s) =>
+    s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const regionName = (r) => window.REGIONS_DISPLAY[r] || r;
+
+  function youtubeEmbed(url) {
+    const ch = url.match(/channel\/(UC[\w-]+)/);
+    if (ch) return `https://www.youtube.com/embed/live_stream?channel=${ch[1]}&autoplay=1`;
+    const live = url.match(/youtube\.com\/live\/([\w-]+)/) || url.match(/[?&]v=([\w-]+)/);
+    if (live) return `https://www.youtube.com/embed/${live[1]}?autoplay=1`;
+    return null;
+  }
+
+  // Twitch exige el parámetro `parent` con el dominio de la página que lo incrusta
+  function twitchEmbed(url) {
+    const m = url.match(/[?&]channel=([\w-]+)/) || url.match(/twitch\.tv\/([\w-]+)/);
+    if (!m) return null;
+    const parent = location.hostname || "localhost";
+    return `https://player.twitch.tv/?channel=${m[1].toLowerCase()}&parent=${parent}&autoplay=true`;
+  }
+
+  function sourcesFromTdt(ch) {
+    const out = [];
+    for (const o of ch.options || []) {
+      if (/\[[A-Z_]+\]/.test(o.url)) continue; // plantillas de publicidad ([IP], [UA]…)
+      if (o.format === "m3u8" || (o.format === "stream" && /\.m3u8(\?|$)/.test(o.url))) {
+        out.push({ kind: "hls", label: "Directo", url: o.url });
+      } else if (o.format === "stream" && /twitch\.tv/.test(o.url)) {
+        const u = twitchEmbed(o.url);
+        if (u) out.push({ kind: "embed", label: "Twitch", url: u, twitch: new URL(u).searchParams.get("channel") });
+      } else if (o.format === "stream") {
+        out.push({ kind: "embed", label: "Web", url: o.url });
+      } else if (o.format === "youtube") {
+        const u = youtubeEmbed(o.url);
+        if (u) out.push({ kind: "embed", label: "YouTube", url: u });
+      }
+    }
+    // Sin emisión pública pero con web oficial ("EXTA"): la web es la fuente
+    if (!out.length && ch.web && (ch.extra_info || []).includes("EXTA")) {
+      out.push({ kind: "web", label: "Web oficial", url: ch.web });
+    }
+    // Twitch antes que YouTube (los streamers emiten sobre todo en Twitch)
+    const rank = { hls: 0, Twitch: 1, YouTube: 3 };
+    return out.sort((a, b) => (rank[a.kind] ?? rank[a.label] ?? 2) - (rank[b.kind] ?? rank[b.label] ?? 2));
+  }
+
+  async function loadTdt() {
+    statusEl.textContent = "Cargando canales…";
+    try {
+      const data = await (await fetch(window.TDT_LIST_URL)).json();
+      const spain = data.countries.find((c) => c.name === "Spain");
+      const ambitGroup = {};
+      for (const g of window.GROUPS) for (const a of g.ambits || []) ambitGroup[a] = g.id;
+      // Ids y nombres ya presentes (los principales no se repiten en otros grupos)
+      const seen = new Set(channels.flatMap((c) => [c.id, slug(c.name)]));
+      const extra = [];
+
+      for (const ambit of spain.ambits) {
+        const group = ambitGroup[ambit.name] || "autonomicos";
+        const region = group === "autonomicos" ? ambit.name : null;
+        if (region && !regions.includes(region)) regions.push(region);
+        for (const ch of ambit.channels) {
+          const id = slug(ch.name);
+          if (seen.has(id)) {
+            // Canal principal que TDTChannels también lista: añadimos sus fuentes como alternativa
+            const core = channels.find((c) => c.group === "principales" && (c.id === id || slug(c.name) === id));
+            if (core) {
+              for (const s of sourcesFromTdt(ch)) {
+                if (!core.sources.some((x) => x.url === s.url)) core.sources.push({ ...s, label: s.label === "Directo" ? "Alternativa" : s.label });
+              }
+            }
+            continue;
+          }
+          const info = ch.extra_info || [];
+          const c = {
+            id,
+            name: ch.name,
+            group,
+            region,
+            logo: ch.logo,
+            web: ch.web,
+            eventual: info.includes("EVT"),
+            sources: sourcesFromTdt(ch),
+            ...(window.OVERRIDES[id] || {}),
+          };
+          if (!c.sources.length) continue; // no emite en ningún sitio accesible
+          seen.add(id);
+          extra.push(c);
+        }
+      }
+      channels = [...channels, ...extra];
+      statusEl.textContent = "";
+    } catch (e) {
+      console.error(e);
+      statusEl.textContent = "No se pudo cargar la lista completa; solo se muestran los canales principales.";
+    }
+    fillRegions();
+    render();
+  }
+
+  function fillRegions() {
+    const sorted = [...regions].sort((a, b) => regionName(a).localeCompare(regionName(b), "es"));
+    regionEl.innerHTML =
+      `<option value="">Mi comunidad: ninguna</option>` +
+      sorted.map((r) => `<option value="${esc(r)}" ${r === myRegion ? "selected" : ""}>Mi comunidad: ${esc(regionName(r))}</option>`).join("");
+  }
+
+  // ---------- Render ----------
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+
+  function badge(c) {
+    const txt = esc(c.name.replace(/^(la|el|canal)\s+/i, "").slice(0, 3));
+    if (c.logo) return `<img class="logo" src="${esc(c.logo)}" alt="" loading="lazy" data-txt="${txt}">`;
+    return `<span class="logo txt">${txt}</span>`;
+  }
+
+  function subtitle(c) {
+    const s = [];
+    if (c.live === true) s.push("● En directo");
+    else if (c.live === false) s.push("Sin emitir");
+    if (c.region) s.push(regionName(c.region));
+    else s.push((window.GROUPS.find((g) => g.id === c.group) || {}).label || "");
+    const kinds = new Set(c.sources.map((x) => x.label));
+    if (kinds.has("Twitch")) s.push("Twitch");
+    else if (c.sources[0]?.kind === "web") s.push("web oficial");
+    else if (c.sources[0]?.label === "YouTube") s.push("YouTube");
+    if (c.eventual && c.live === undefined) s.push("solo a ratos");
+    return s.filter(Boolean).join(" · ");
+  }
+
+  function item(c) {
+    const fav = favorites.includes(c.id);
+    return `<li class="channel ${current?.id === c.id ? "active" : ""} ${c.live === true ? "live" : ""} ${c.live === false ? "offline" : ""}" data-id="${esc(c.id)}" tabindex="0">
+      ${badge(c)}
+      <span class="name">${esc(c.name)}<small>${esc(subtitle(c))}</small></span>
+      <button class="star ${fav ? "on" : ""}" data-star="${esc(c.id)}" title="${fav ? "Quitar de" : "Añadir a"} favoritos">${fav ? "★" : "☆"}</button>
+    </li>`;
+  }
+
+  function section(id, label, list, { nested = false } = {}) {
+    if (!list.length) return "";
+    const open = openGroups.has(id);
+    return `<li class="group ${nested ? "nested" : ""}">
+      <button class="group-head" data-group="${esc(id)}" aria-expanded="${open}">
+        <span class="chev">${open ? "▾" : "▸"}</span>${esc(label)}<span class="count">${list.length}</span>
+      </button>
+      ${open ? `<ul>${list.map(item).join("")}</ul>` : ""}
+    </li>`;
+  }
+
+  // Lista plana, en el orden en que se ve (para ↑/↓)
+  let flat = [];
+
+  function render() {
+    $("#filters").hidden = tab === "favoritos";
+    let html = "";
+    flat = [];
+
+    if (tab === "favoritos") {
+      flat = favorites.map((id) => channels.find((c) => c.id === id)).filter(Boolean);
+      html = flat.map(item).join("") || `<li class="empty">Aún no tienes favoritos. Ve a «Todos» y pulsa ☆.</li>`;
+    } else if (searchEl.value.trim()) {
+      const q = slug(searchEl.value);
+      flat = channels.filter((c) => slug(c.name).includes(q) || (c.region && slug(regionName(c.region)).includes(q)));
+      html = flat.map(item).join("") || `<li class="empty">Ningún canal coincide.</li>`;
+    } else {
+      const by = (fn) => channels.filter(fn);
+      const push = (id, label, list, opts) => {
+        html += section(id, label, list, opts);
+        if (openGroups.has(id)) flat.push(...list);
+      };
+      push("principales", "Principales", by((c) => c.group === "principales"));
+      if (myRegion) push("mi-comunidad", `${regionName(myRegion)} · tu comunidad`, by((c) => c.region === myRegion));
+      const liveFirst = (l) => [...l].sort((a, b) => (b.live === true) - (a.live === true));
+      for (const g of window.GROUPS.slice(1)) push(g.id, g.label, liveFirst(by((c) => c.group === g.id)));
+
+      // Resto de comunidades, cada una plegable dentro de "Otras comunidades"
+      const others = regions.filter((r) => r !== myRegion).sort((a, b) => regionName(a).localeCompare(regionName(b), "es"));
+      const total = channels.filter((c) => c.region && c.region !== myRegion).length;
+      if (total) {
+        const open = openGroups.has("autonomicos");
+        let inner = "";
+        if (open) {
+          for (const r of others) {
+            const list = by((c) => c.region === r);
+            inner += section("r:" + r, regionName(r), list, { nested: true });
+            if (openGroups.has("r:" + r)) flat.push(...list);
+          }
+        }
+        html += `<li class="group">
+          <button class="group-head" data-group="autonomicos" aria-expanded="${open}">
+            <span class="chev">${open ? "▾" : "▸"}</span>${myRegion ? "Otras comunidades" : "Autonómicos"}<span class="count">${total}</span>
+          </button>
+          ${open ? `<ul>${inner}</ul>` : ""}
+        </li>`;
+      }
+    }
+    listEl.innerHTML = html;
+    // Logo roto -> iniciales
+    listEl.querySelectorAll("img.logo").forEach((img) => {
+      img.onerror = () => {
+        const s = document.createElement("span");
+        s.className = "logo txt";
+        s.textContent = img.dataset.txt;
+        img.replaceWith(s);
+      };
+    });
+  }
+
+  const currentSource = () => current?.sources[sourceIdx];
+
+  function updateNow() {
+    if (!current) return;
+    $("#now-name").textContent = current.name;
+    $("#now-meta").textContent = current.note || subtitle(current);
+    const logo = $("#now-logo");
+    if (current.logo) { logo.src = current.logo; logo.hidden = false; } else logo.hidden = true;
+    logo.onerror = () => (logo.hidden = true);
+    const fav = favorites.includes(current.id);
+    favBtn.hidden = false;
+    favBtn.textContent = fav ? "★ En favoritos" : "☆ Favorito";
+    favBtn.classList.toggle("on", fav);
+    webBtn.hidden = !current.web;
+    if (current.web) webBtn.href = current.web;
+    // Selector de fuente cuando hay varias (p. ej. Twitch / YouTube)
+    const labels = current.sources.map((s, i) => s.label + (current.sources.filter((x) => x.label === s.label).length > 1 ? ` ${i + 1}` : ""));
+    sourcesEl.innerHTML =
+      current.sources.length > 1
+        ? labels.map((l, i) => `<button class="src ${i === sourceIdx ? "on" : ""}" data-src="${i}">${esc(l)}</button>`).join("")
+        : "";
+  }
+
+  // ---------- Reproducción ----------
+  function showOverlay(html) {
+    overlay.innerHTML = html;
+    overlay.hidden = !html;
+  }
+
+  function stop() {
+    if (hls) { hls.destroy(); hls = null; }
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if (frame.getAttribute("src") && frame.getAttribute("src") !== "about:blank") frame.src = "about:blank";
+  }
+
+  function play(c, idx = 0) {
+    // Volver al canal vigilado: ya está cargado, aparece al instante
+    if (bg && bg.channel.id === c.id && bg.sourceIdx === idx) { promoteBg(); return; }
+    // Cambias de canal en mitad de la publicidad: lo seguimos vigilando
+    if (desktop && adPlaying && current && current.id !== c.id) startBgWatch();
+    if (adPlaying || adEndTimer) setAd(false, { silent: true });
+    current = c;
+    sourceIdx = idx;
+    localStorage.setItem(LS.last, c.id);
+    stop();
+    showOverlay("");
+    updateNow();
+    render();
+    playSource();
+  }
+
+  function playSource() {
+    const c = current;
+    const s = currentSource();
+    updateNow();
+    if (!s) {
+      showOverlay(`<p>No se ha podido reproducir <b>${esc(c.name)}</b>.</p>
+        <p class="small">Puede que la emisión esté caída, que no esté emitiendo ahora o que solo se vea desde España.</p>
+        ${c.web ? `<a class="btn" href="${esc(c.web)}" target="_blank" rel="noopener">Abrir web oficial ↗</a>` : ""}`);
+      return;
+    }
+    if (s.kind === "hls") {
+      frame.hidden = true;
+      video.hidden = false;
+      video.muted = muted;
+      playHls(c, s.url);
+    } else {
+      video.hidden = true;
+      frame.hidden = false;
+      // YouTube rechaza el reproductor incrustado sin cabecera Referer (Error 153).
+      // En la app lo cargamos nosotros, así que indicamos quién lo incrusta.
+      if (desktop) {
+        if (/(^|\.)youtube(-nocookie)?\.com$/.test(new URL(s.url).hostname)) frame.setAttribute("httpreferrer", window.YT_REFERRER);
+        else frame.removeAttribute("httpreferrer");
+      }
+      frame.src = s.url;
+      if (s.kind === "web" && !desktop) {
+        showOverlay(`<p class="small">Este canal solo emite desde su web. Si no carga aquí, usa la app de escritorio o</p>
+          <a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Abrir web oficial ↗</a>`);
+      }
+    }
+  }
+
+  function nextSource(c) {
+    if (current !== c) return;
+    sourceIdx++;
+    stop();
+    playSource();
+  }
+
+  function playHls(c, url) {
+    showOverlay(`<div class="spinner"></div>`);
+    if (window.Hls && Hls.isSupported()) {
+      hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3 });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { showOverlay(""); video.play().catch(() => {}); });
+      hls.on(Hls.Events.ERROR, (_, d) => {
+        if (!d.fatal) return;
+        console.warn("HLS error", c.name, d.type, d.details);
+        hls.destroy(); hls = null;
+        nextSource(c);
+      });
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = url;
+      video.onloadedmetadata = () => showOverlay("");
+      video.onerror = () => nextSource(c);
+      video.play().catch(() => {});
+    } else {
+      showOverlay("<p>Tu navegador no soporta HLS.</p>");
+    }
+  }
+
+  // ---------- Eventos ----------
+  document.querySelectorAll(".tab").forEach((b) =>
+    b.addEventListener("click", () => {
+      tab = b.dataset.tab;
+      document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
+      render();
+    })
+  );
+  searchEl.addEventListener("input", render);
+  regionEl.addEventListener("change", () => {
+    myRegion = regionEl.value;
+    save(LS.region, myRegion);
+    openGroups.add("mi-comunidad");
+    render();
+  });
+
+  listEl.addEventListener("click", (e) => {
+    const head = e.target.closest("[data-group]");
+    if (head) {
+      const g = head.dataset.group;
+      openGroups.has(g) ? openGroups.delete(g) : openGroups.add(g);
+      save(LS.open, [...openGroups]);
+      render();
+      return;
+    }
+    const star = e.target.closest("[data-star]");
+    if (star) { e.stopPropagation(); toggleFavorite(star.dataset.star); return; }
+    const li = e.target.closest(".channel");
+    if (li) play(channels.find((c) => c.id === li.dataset.id));
+  });
+  listEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.classList.contains("channel")) e.target.click();
+  });
+  favBtn.addEventListener("click", () => current && toggleFavorite(current.id));
+  sourcesEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-src]");
+    if (b && current) play(current, Number(b.dataset.src));
+  });
+
+  // ---------- Controles (botones y teclado) ----------
+  function changeChannel(dir) {
+    const list = flat.length ? flat : channels;
+    const idx = list.findIndex((c) => c.id === current?.id);
+    play(list[(idx + dir + list.length) % list.length]);
+  }
+
+  // Silencia tanto el vídeo propio (RTVE…) como el reproductor web
+  // (atresplayer, Twitch…), incluidos sus anuncios.
+  function applyMute() {
+    video.muted = muted;
+    if (desktop) { try { frame.setAudioMuted(muted || adPlaying); } catch {} }
+    const b = $("#mute-btn");
+    b.querySelector(".ico").textContent = muted ? "🔇" : "🔊";
+    b.querySelector(".lbl").textContent = muted ? "Activar sonido" : "Silenciar";
+    b.classList.toggle("on", muted);
+  }
+  function toggleMute() { muted = !muted; applyMute(); }
+
+  // Durante los anuncios de la web: pantalla «Publicidad» y sin sonido.
+  // Al terminar se quita y el sonido vuelve como estaba.
+  function setAd(on, { silent = false } = {}) {
+    if (on && currentSource()?.kind !== "hls") {
+      clearTimeout(adEndTimer);
+      adEndTimer = null;
+      if (!adPlaying) adStart = Date.now();
+      adPlaying = true;
+      $("#ad-screen").hidden = false;
+      applyMute();
+      paintAlert();
+      return;
+    }
+    if (!adPlaying) return;
+    const finish = () => {
+      adEndTimer = null;
+      adPlaying = false;
+      $("#ad-screen").hidden = true;
+      applyMute();
+      if (!silent && breakAlert && Date.now() - adStart > 3000) notifyAdEnd();
+      breakAlert = false; // el aviso era solo para este corte
+      paintAlert();
+    };
+    clearTimeout(adEndTimer);
+    // Entre dos anuncios seguidos la etiqueta puede desaparecer un instante:
+    // esperamos un poco antes de dar la publicidad por terminada.
+    if (silent) finish();
+    else adEndTimer = setTimeout(finish, 1500);
+  }
+  const wcId = (el) => { try { return el.getWebContentsId(); } catch { return null; } };
+  window.tvApp?.onAdState?.((on, id) => {
+    if (bg && id != null && wcId(bg.el) === id) bgAd(on);
+    else if (id == null || wcId(frame) === id) setAd(on);
+  });
+
+  // ---------- Canal vigilado en segundo plano ----------
+  // Al cambiar de canal durante la publicidad, el reproductor del canal que
+  // dejas no se cierra: sigue invisible y en silencio, y cuando su publicidad
+  // termina te avisa. «Volver» lo trae al frente al instante.
+  const BG_MAX = 15 * 60 * 1000; // vigilancia máxima
+  const BG_AFTER = 3 * 60 * 1000; // tras volver de la publi, lo mantenemos listo un rato
+
+  function startBgWatch() {
+    if (bg) dropBg();
+    const el = frame;
+    el.classList.add("bg-watch");
+    el.hidden = false;
+    try { el.setAudioMuted(true); } catch {}
+    bg = { el, channel: current, sourceIdx, adPlaying: true, back: false, armed: breakAlert, endTimer: null, expire: setTimeout(dropBg, BG_MAX) };
+    breakAlert = false;
+    // Nuevo reproductor para el canal al que vas
+    frame = makeWebview();
+    el.after(frame);
+    paintPill();
+  }
+
+  function bgAd(on) {
+    if (!bg) return;
+    if (on) {
+      clearTimeout(bg.endTimer);
+      bg.endTimer = null;
+      bg.adPlaying = true;
+      bg.back = false;
+      paintPill();
+      return;
+    }
+    if (!bg.adPlaying || bg.endTimer) return;
+    bg.endTimer = setTimeout(() => {
+      if (!bg) return;
+      bg.endTimer = null;
+      bg.adPlaying = false;
+      bg.back = true;
+      clearTimeout(bg.expire);
+      bg.expire = setTimeout(dropBg, BG_AFTER);
+      paintPill();
+      if (bg.armed) {
+        chime();
+        window.tvApp?.notify?.({ title: `${bg.channel.name} ha vuelto`, body: "Se ha acabado la publicidad. Pulsa para volver.", tag: "bg" });
+      }
+    }, 1500);
+  }
+
+  function dropBg() {
+    if (!bg) return;
+    clearTimeout(bg.endTimer);
+    clearTimeout(bg.expire);
+    try { bg.el.src = "about:blank"; } catch {}
+    bg.el.remove();
+    bg = null;
+    paintPill();
+  }
+
+  function promoteBg() {
+    const b = bg;
+    bg = null;
+    clearTimeout(b.endTimer);
+    clearTimeout(b.expire);
+    if (adPlaying || adEndTimer) setAd(false, { silent: true });
+    stop();
+    frame.remove();
+    frame = b.el;
+    frame.classList.remove("bg-watch");
+    frame.hidden = false;
+    video.hidden = true;
+    current = b.channel;
+    sourceIdx = b.sourceIdx;
+    localStorage.setItem(LS.last, current.id);
+    showOverlay("");
+    updateNow();
+    render();
+    paintPill();
+    if (b.adPlaying) { breakAlert = b.armed; setAd(true); } // has vuelto antes de que acabe: sigue la pantalla «Publicidad»
+    applyMute();
+  }
+
+  function paintPill() {
+    const pill = $("#watch-pill");
+    if (!bg) { pill.hidden = true; pill.innerHTML = ""; return; }
+    const name = esc(bg.channel.name);
+    pill.classList.toggle("back", bg.back);
+    pill.innerHTML = bg.back
+      ? `<span class="dot-live"></span><span><b>${name}</b> ha vuelto</span>
+         <button class="pill-btn primary" data-pill="back">Volver</button>
+         <button class="pill-btn" data-pill="close" title="Dejar de vigilar">✕</button>`
+      : `<span class="spin"></span><span><b>${name}</b> en publicidad${bg.armed ? " · te aviso cuando vuelva" : ""}</span>
+         <button class="pill-btn ${bg.armed ? "on" : ""}" data-pill="arm">${bg.armed ? "🔔 Aviso puesto" : "🔕 Avisarme"}</button>
+         <button class="pill-btn" data-pill="back">Volver</button>
+         <button class="pill-btn" data-pill="close" title="Dejar de vigilar">✕</button>`;
+    pill.hidden = false;
+  }
+
+  $("#watch-pill").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pill]");
+    if (!b || !bg) return;
+    const act = b.dataset.pill;
+    if (act === "back") play(bg.channel, bg.sourceIdx);
+    else if (act === "close") dropBg();
+    else if (act === "arm") { bg.armed = !bg.armed; if (bg.armed) chime(0.5); paintPill(); }
+  });
+  window.tvApp?.onNotifyClick?.((tag) => { if (tag === "bg" && bg) play(bg.channel, bg.sourceIdx); });
+
+  // ---------- Aviso de fin de publicidad ----------
+  // Solo se puede usar durante la publicidad del canal que estás viendo
+  function paintAlert() {
+    const b = $("#alert-btn");
+    b.hidden = !desktop;
+    b.disabled = !adPlaying;
+    b.querySelector(".ico").textContent = breakAlert ? "🔔" : "🔕";
+    b.querySelector(".lbl").textContent = !adPlaying ? "Aviso publi" : breakAlert ? "Te aviso al acabar" : "Avísame al acabar";
+    b.title = !adPlaying
+      ? "Disponible durante la publicidad: te avisa cuando acabe ese corte"
+      : breakAlert ? "Quitar el aviso (A)" : "Avisarme cuando acabe esta publicidad (A)";
+    b.classList.toggle("on", breakAlert);
+  }
+  function toggleAlert() {
+    if (!adPlaying) return;
+    breakAlert = !breakAlert;
+    paintAlert();
+    if (breakAlert) chime(0.5); // así sabes cómo sonará
+  }
+
+  // Dos notas cortas, generadas al momento (sin ficheros de audio)
+  function chime(volume = 0.8) {
+    try {
+      const ctx = new AudioContext();
+      [[880, 0], [1320, 0.18]].forEach(([f, t]) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0, ctx.currentTime + t);
+        g.gain.linearRampToValueAtTime(0.25 * volume, ctx.currentTime + t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.6);
+        o.connect(g).connect(ctx.destination);
+        o.start(ctx.currentTime + t);
+        o.stop(ctx.currentTime + t + 0.65);
+      });
+      setTimeout(() => ctx.close(), 1500);
+    } catch {}
+  }
+
+  function notifyAdEnd() {
+    const name = current?.name || "El canal";
+    chime();
+    // Notificación de Windows (y parpadeo en la barra de tareas) si no estás mirando la app
+    window.tvApp?.notify?.({ title: `${name} ha vuelto`, body: "Se ha acabado la publicidad." });
+  }
+  paintAlert();
+  window.__simulateAd = (on) => setAd(on); // para pruebas
+  window.__simulateBgAd = (on) => bgAd(on);
+  window.__state = () => ({ current: current?.id, bg: bg && { channel: bg.channel.id, adPlaying: bg.adPlaying, back: bg.back, armed: bg.armed }, webviews: document.querySelectorAll("webview").length, frameUrl: frame.getAttribute?.("src"), pill: $("#watch-pill").hidden ? null : $("#watch-pill").innerText.replace(/\s+/g, " ").trim() });
+
+  // Pantalla completa de toda la zona de TV: así los botones siguen visibles
+  function toggleFull() {
+    document.fullscreenElement ? document.exitFullscreen() : $(".stage").requestFullscreen?.();
+  }
+  document.addEventListener("fullscreenchange", () => {
+    const b = $("#full-btn");
+    const on = !!document.fullscreenElement;
+    b.querySelector(".lbl").textContent = on ? "Salir" : "Pantalla completa";
+    b.classList.toggle("on", on);
+  });
+
+  function reloadChannel() { if (current) play(current, sourceIdx); }
+
+  // ---------- Vigilante de emisiones web (escritorio) ----------
+  // Algunos directos (sobre todo los de YouTube, como La Séptima) se quedan en
+  // negro al cabo de un rato: el vídeo deja de avanzar, el directo se corta y
+  // vuelve con otro vídeo, o sale un error. Cada 10 s miramos el vídeo y, si
+  // lleva ~30 s parado sin que lo hayas pausado tú ni sea publicidad, recargamos.
+  const WD_PROBE = `(() => {
+    const v = [...document.querySelectorAll('video')].sort((a, b) => b.videoWidth * b.videoHeight - a.videoWidth * a.videoHeight)[0];
+    const e = document.querySelector('.ytp-error, .ytp-offline-slate');
+    return { has: !!v, t: v ? v.currentTime : 0, paused: !!(v && v.paused && !v.ended), ended: !!(v && v.ended),
+             err: !!(e && e.offsetParent !== null) };
+  })()`;
+  let wd = { key: null };
+  async function watchdog() {
+    const s = currentSource();
+    if (!desktop || !current || !s || s.kind === "hls" || frame.hidden) return;
+    const key = `${current.id}|${sourceIdx}`;
+    if (wd.key !== key) wd = { key, t: -1, stuck: 0, seen: false, fails: 0, last: 0 };
+    let r;
+    try { r = await frame.executeJavaScript(WD_PROBE); } catch { return; }
+    if (!r || wd.key !== key) return;
+    const moving = r.has && r.t !== wd.t;
+    wd.t = r.t;
+    if (r.has) wd.seen = true;
+    if (moving) wd.fails = 0;
+    const bad = r.err || r.ended || (wd.seen && !r.has) || (r.has && !r.paused && !moving);
+    wd.stuck = bad && !adPlaying ? wd.stuck + 1 : 0;
+    // Tras 5 recargas seguidas sin conseguir imagen lo dejamos (el canal no emite)
+    if (wd.stuck < 3 || wd.fails >= 5 || Date.now() - wd.last < 60000) return;
+    wd.stuck = 0; wd.fails++; wd.last = Date.now(); wd.t = -1;
+    console.log("[vigilante] el vídeo se ha parado; recargando", current.name, JSON.stringify(r));
+    const yt = frame.getAttribute("httpreferrer");
+    frame.loadURL(s.url, yt ? { httpReferrer: yt } : {}).catch(() => {});
+  }
+  if (desktop) setInterval(watchdog, 10000);
+  window.__watchdog = watchdog; // para pruebas
+  window.__wd = () => ({ ...wd });
+
+  const actions = { prev: () => changeChannel(-1), next: () => changeChannel(1), mute: toggleMute, full: toggleFull, reload: reloadChannel, alert: toggleAlert };
+  $("#controls").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]");
+    if (b) actions[b.dataset.act]();
+  });
+  video.addEventListener("volumechange", () => { if (video.muted !== muted) { muted = video.muted; applyMute(); } });
+
+  function handleKey(key) {
+    if (key === "ArrowUp" || key === "PageUp") changeChannel(-1);
+    else if (key === "ArrowDown" || key === "PageDown") changeChannel(1);
+    else if (key === "m" || key === "M") toggleMute();
+    else if (key === "f" || key === "F") toggleFull();
+    else if (key === "r" || key === "R") reloadChannel();
+    else if ((key === "a" || key === "A") && desktop) toggleAlert();
+    else return false;
+    return true;
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input, select") || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (handleKey(e.key)) e.preventDefault();
+  });
+  // Teclas pulsadas con el foco dentro del reproductor web (escritorio)
+  window.tvApp?.onShortcut?.((key) => handleKey(key));
+
+  // ---------- Streamers en directo (solo escritorio) ----------
+  async function refreshLive() {
+    if (!window.tvApp?.twitchLive) return;
+    const byLogin = {};
+    for (const c of channels) {
+      const t = c.sources.find((s) => s.twitch);
+      if (t) byLogin[t.twitch] = c;
+    }
+    const logins = Object.keys(byLogin);
+    if (!logins.length) return;
+    const res = await window.tvApp.twitchLive(logins);
+    for (const [login, live] of Object.entries(res)) if (live !== null) byLogin[login].live = live;
+    render();
+    updateNow();
+  }
+
+  // Para pruebas automáticas (electron/smoke.js)
+  window.__play = (id) => { const c = channels.find((x) => x.id === id); if (c) play(c); };
+  window.__ready = false;
+
+  // ---------- Inicio ----------
+  render();
+  const lastId = localStorage.getItem(LS.last);
+  const last = channels.find((c) => c.id === lastId) || channels[0];
+  play(last);
+  loadTdt().then(async () => {
+    await refreshLive();
+    window.__ready = true;
+    setInterval(refreshLive, 3 * 60 * 1000);
+  });
+})();
