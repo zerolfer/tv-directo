@@ -63,7 +63,7 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 
 ## ¿Está emitiendo?
 
-Los streamers de Twitch y los canales «solo a ratos» de TDTChannels se marcan «● En directo» o «Sin emitir», y los que emiten salen primero en su grupo. Solo se miran los que están a la vista (favoritos, grupos abiertos, búsqueda) y el que estás viendo, cada uno como mucho cada 3 minutos.
+Los streamers de Twitch se marcan «● En directo» (en rojo, y salen primero) o «Sin emitir». Los canales de TV «solo a ratos» de TDTChannels solo se marcan cuando no emiten («Sin emitir», atenuado), sin cambiar su orden. Solo se miran los que están a la vista (favoritos, grupos abiertos, búsqueda) y el que estás viendo, cada uno como mucho cada 3 minutos.
 
 - Twitch: su página pública. YouTube: la página `/live` del canal (apunta a un vídeo solo si está emitiendo). `.m3u8`: si el enlace responde con vídeo.
 - La lógica está en `lib/live-check.js`. En la app la usa Electron (`live:check`); en la web, los `.m3u8` los mira el navegador y Twitch/YouTube la función de Vercel `api/live.js`.

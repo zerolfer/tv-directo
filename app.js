@@ -288,9 +288,14 @@
     return `<span class="logo txt">${txt}</span>`;
   }
 
+  // Streamers: casi siempre apagados, así que se destaca el que emite (en rojo
+  // y primero). Canales de TV: casi siempre emitiendo, así que solo se marca
+  // (atenuado) el que no emite, sin cambiar su orden.
+  const isStreamer = (c) => c.sources.some((x) => x.twitch);
+
   function subtitle(c) {
     const s = [];
-    if (c.live === true) s.push("● En directo");
+    if (c.live === true && isStreamer(c)) s.push("● En directo");
     else if (c.live === false) s.push("Sin emitir");
     if (c.region) s.push(regionName(c.region));
     else s.push((window.GROUPS.find((g) => g.id === c.group) || {}).label || "");
@@ -304,7 +309,7 @@
 
   function item(c) {
     const fav = favorites.includes(c.id);
-    return `<li class="channel ${current?.id === c.id ? "active" : ""} ${c.live === true ? "live" : ""} ${c.live === false ? "offline" : ""}" data-id="${esc(c.id)}" tabindex="0">
+    return `<li class="channel ${current?.id === c.id ? "active" : ""} ${c.live === true && isStreamer(c) ? "live" : ""} ${c.live === false ? "offline" : ""}" data-id="${esc(c.id)}" tabindex="0">
       ${badge(c)}
       <span class="name">${esc(c.name)}<small>${esc(subtitle(c))}</small></span>
       <button class="star ${fav ? "on" : ""}" data-star="${esc(c.id)}" title="${fav ? "Quitar de" : "Añadir a"} favoritos">${fav ? "★" : "☆"}</button>
@@ -346,7 +351,7 @@
       };
       push("principales", "Principales", by((c) => c.group === "principales"));
       if (myRegion) push("mi-comunidad", `${regionName(myRegion)} · tu comunidad`, by((c) => c.region === myRegion));
-      const liveFirst = (l) => [...l].sort((a, b) => (b.live === true) - (a.live === true));
+      const liveFirst = (l) => [...l].sort((a, b) => (b.live === true && isStreamer(b)) - (a.live === true && isStreamer(a)));
       for (const g of window.GROUPS.slice(1)) push(g.id, g.label, liveFirst(by((c) => c.group === g.id)));
 
       // Resto de comunidades, cada una plegable dentro de "Otras comunidades"
