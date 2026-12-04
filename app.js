@@ -414,7 +414,8 @@
       frame.hidden = true;
       video.hidden = false;
       video.muted = muted;
-      playHls(c, s.url);
+      if (s.atres) playAtres(c, s);
+      else playHls(c, s.url);
     } else {
       video.hidden = true;
       frame.hidden = false;
@@ -439,23 +440,63 @@
     playSource();
   }
 
-  function playHls(c, url) {
+  // Antena 3 / La Sexta: la API pública de atresplayer da la emisión en HLS
+  // (la variante sin anuncios insertados). El enlace lleva un token que caduca
+  // a las ~8 h, así que se pide uno nuevo cada vez que se pone el canal y, si
+  // caduca mientras se ve, se renueva solo (ver onFatal).
+  const ATRES_API = "https://api.atresplayer.com/player/v1/live/";
+  const ATRES_RENEW_MIN = 60 * 1000; // como mucho una renovación por minuto
+  let atresRenewedAt = 0;
+
+  async function atresUrl(id) {
+    const r = await fetch(ATRES_API + id, { cache: "no-store" });
+    if (!r.ok) throw new Error(`API ${r.status}`);
+    const j = await r.json();
+    const src = (j.sourcesLive || []).find((x) => x.type === "application/vnd.apple.mpegurl" && x.src);
+    if (!src) throw new Error("sin emisión HLS");
+    return src.src;
+  }
+
+  async function playAtres(c, s) {
+    showOverlay(`<div class="spinner"></div>`);
+    let url;
+    try { url = await atresUrl(s.atres); }
+    catch (e) { console.warn("atresplayer API", c.name, e.message); if (currentSource() === s) nextSource(c); return; }
+    if (current !== c || currentSource() !== s) return; // se cambió de canal mientras tanto
+    playHls(c, url, {
+      // Error tras haber emitido (normalmente, token caducado): pedimos un enlace nuevo
+      onFatal: () => {
+        if (Date.now() - atresRenewedAt < ATRES_RENEW_MIN) return false;
+        atresRenewedAt = Date.now();
+        console.info("atresplayer: renovando enlace", c.name);
+        playAtres(c, s);
+        return true;
+      },
+    });
+  }
+
+  function playHls(c, url, { onFatal } = {}) {
     showOverlay(`<div class="spinner"></div>`);
     if (window.Hls && Hls.isSupported()) {
+      let parsed = false;
       hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3 });
       hls.loadSource(url);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => { showOverlay(""); video.play().catch(() => {}); });
+      // Sin subtítulos (las emisiones de Atresmedia los marcan por defecto)
+      hls.subtitleDisplay = false;
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { parsed = true; hls.subtitleTrack = -1; showOverlay(""); video.play().catch(() => {}); });
       hls.on(Hls.Events.ERROR, (_, d) => {
         if (!d.fatal) return;
         console.warn("HLS error", c.name, d.type, d.details);
         hls.destroy(); hls = null;
+        if (parsed && onFatal?.()) return;
         nextSource(c);
       });
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      let parsed = false;
       video.src = url;
-      video.onloadedmetadata = () => showOverlay("");
-      video.onerror = () => nextSource(c);
+      video.onloadedmetadata = () => { parsed = true; showOverlay(""); };
+      video.onerror = () => { if (!(parsed && onFatal?.())) nextSource(c); };
       video.play().catch(() => {});
     } else {
       showOverlay("<p>Tu navegador no soporta HLS.</p>");

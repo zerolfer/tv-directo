@@ -11,7 +11,10 @@
 //   { kind: "web",   url }  -> la web oficial del canal, cuando es el único sitio
 //                              donde emite (p. ej. TPA). Mejor en la app de escritorio.
 
-const ATRES_NOTE = "Desde atresplayer, con su publicidad. Sin avisos de cookies en la app de escritorio.";
+// Antena 3 y La Sexta: primero la emisión directa que da la API pública de
+// atresplayer (`atres` = id del directo; el enlace se pide al reproducir y se
+// renueva solo al caducar). Si falla, el reproductor web de atresplayer.
+const ATRES_NOTE = "Emisión directa de Atresmedia, sin los anuncios del reproductor de atresplayer.";
 
 window.CORE_CHANNELS = [
   {
@@ -25,7 +28,10 @@ window.CORE_CHANNELS = [
     id: "antena3",
     name: "Antena 3",
     logo: "assets/logos/antena3.svg",
-    sources: [{ kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/antena3/" }],
+    sources: [
+      { kind: "hls", label: "Directo", atres: "5a6a165a7ed1a834493ebf6a" },
+      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/antena3/" },
+    ],
     web: "https://www.atresplayer.com/directos/antena3/",
     note: ATRES_NOTE,
   },
@@ -33,7 +39,10 @@ window.CORE_CHANNELS = [
     id: "lasexta",
     name: "La Sexta",
     logo: "assets/logos/lasexta.svg",
-    sources: [{ kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/lasexta/" }],
+    sources: [
+      { kind: "hls", label: "Directo", atres: "5a6a172c7ed1a834493ebf6b" },
+      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/lasexta/" },
+    ],
     web: "https://www.atresplayer.com/directos/lasexta/",
     note: ATRES_NOTE,
   },

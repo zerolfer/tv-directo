@@ -19,7 +19,7 @@ npm run dist
 
 Para actualizar la app instalada tras cambiar el código: `npm run dist` y vuelve a ejecutar el instalador. Se desinstala desde Configuración → Aplicaciones.
 
-Versión web (sin escudo; Antena 3 y La Sexta mostrarán el aviso de cookies):
+Versión web (sin escudo; si Antena 3 o La Sexta caen al reproductor de atresplayer, mostrarán el aviso de cookies):
 
 ```powershell
 npm run web
@@ -32,7 +32,7 @@ y abre http://localhost:8765.
 | Canal | Fuente |
 |---|---|
 | La 1, La 2, 24h | Emisión oficial de RTVE en abierto (HLS), reproducida con hls.js |
-| Antena 3, La Sexta | Reproductor oficial de atresplayer.com dentro de la app. La app pulsa «Directo» por ti |
+| Antena 3, La Sexta | Emisión directa (HLS) que da la API pública de atresplayer, sin los anuncios de su reproductor. Si falla, el reproductor de atresplayer.com como segunda fuente |
 | TPA7 | Solo emite desde rtpa.es: la app carga esa web y amplía su reproductor a toda la pantalla |
 | Streamers | Twitch (y YouTube como fuente alternativa). La app de escritorio marca quién está en directo |
 | Resto | Lista pública de [TDTChannels](https://github.com/LaQuay/TDTChannels) (solo emisiones oficiales), cargada al iniciar |
@@ -44,6 +44,12 @@ y abre http://localhost:8765.
 - Si una emisión falla, se prueba la siguiente URL alternativa del canal.
 - Algunas emisiones solo se pueden ver desde España (GEO).
 - Atajos de teclado: ↑/↓ o RePág/AvPág cambiar canal · F pantalla completa · M silenciar · R recargar · A aviso fin de publi.
+
+## Antena 3 y La Sexta: emisión directa
+
+- Al poner el canal, la app pide a `api.atresplayer.com/player/v1/live/<id>` el enlace de la emisión y usa la variante HLS normal (no la `ssai`, que lleva anuncios insertados). Los ids están en `channels.js` (campo `atres`).
+- El enlace lleva un token que caduca a las ~8 h. Si caduca mientras lo ves, el reproductor da error y la app pide un enlace nuevo sola (como mucho una vez por minuto); si la renovación también falla, pasa al reproductor de atresplayer.
+- Solo funciona desde España. Los cortes publicitarios de la propia cadena siguen saliendo: van en la emisión.
 
 ## Escudo (bloqueador integrado)
 
@@ -60,6 +66,9 @@ $env:TV_SMOKE="antena3"; npx electron .
 ```
 
 ## Publicidad de atresplayer (app de escritorio)
+
+Solo cuando Antena 3 o La Sexta van por el reproductor de atresplayer (segunda fuente).
+
 
 - Durante los anuncios que mete atresplayer, el vídeo se tapa con una pantalla «Publicidad» y se silencia. Al terminar se quita sola.
 - **Cambiar de canal durante la publicidad**: el canal que dejas sigue cargado en segundo plano (invisible y en silencio) y arriba del vídeo aparece «Antena 3 en publicidad». Cuando su publicidad termina, cambia a «Antena 3 ha vuelto · Volver»; al volver, el canal aparece al instante sin recargar. Se vigila como mucho 15 minutos, y 3 minutos más tras volver de la publicidad.
