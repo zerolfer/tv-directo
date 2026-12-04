@@ -13,6 +13,7 @@
   const desktop = !!window.tvApp?.isDesktop;
   let guide = null; // guía de programación (ver loadGuide)
   const atresProg = {}; // id de atresplayer -> [inicio, fin, título]
+  let netWait = null; // esperando a que vuelva internet (ver «Cortes de conexión»)
 
   const LS = {
     fav: "tvdirecto.favoritos",
@@ -443,6 +444,7 @@
     // Cambias de canal en mitad de la publicidad: lo seguimos vigilando
     if (desktop && adPlaying && current && current.id !== c.id) startBgWatch();
     if (adPlaying || adEndTimer) setAd(false, { silent: true });
+    if (netWait) { clearTimeout(netWait.timer); netWait = null; }
     current = c;
     sourceIdx = idx;
     localStorage.setItem(LS.last, c.id);
@@ -545,7 +547,13 @@
     showOverlay(`<div class="spinner"></div>`);
     let url;
     try { url = await atresUrl(s.atres); }
-    catch (e) { console.warn("atresplayer API", c.name, e.message); if (currentSource() === s) nextSource(c); return; }
+    catch (e) {
+      console.warn("atresplayer API", c.name, e.message);
+      if (currentSource() !== s) return;
+      if (!(await hasNet())) { if (current === c) waitForNet(c); return; }
+      nextSource(c);
+      return;
+    }
     if (current !== c || currentSource() !== s) return; // se cambió de canal mientras tanto
     playHls(c, url, {
       // Error tras haber emitido (normalmente, token caducado): pedimos un enlace nuevo
@@ -569,10 +577,13 @@
       // Sin subtítulos (las emisiones de Atresmedia los marcan por defecto)
       hls.subtitleDisplay = false;
       hls.on(Hls.Events.MANIFEST_PARSED, () => { parsed = true; hls.subtitleTrack = -1; showOverlay(""); video.play().catch(() => {}); });
-      hls.on(Hls.Events.ERROR, (_, d) => {
+      const mine = hls;
+      hls.on(Hls.Events.ERROR, async (_, d) => {
         if (!d.fatal) return;
         console.warn("HLS error", c.name, d.type, d.details);
-        hls.destroy(); hls = null;
+        mine.destroy(); if (hls === mine) hls = null;
+        // Sin internet no es culpa de la fuente: esperamos en el mismo canal
+        if (!(await hasNet())) { if (current === c) waitForNet(c); return; }
         if (parsed && onFatal?.()) return;
         nextSource(c);
       });
@@ -580,7 +591,10 @@
       let parsed = false;
       video.src = url;
       video.onloadedmetadata = () => { parsed = true; showOverlay(""); };
-      video.onerror = () => { if (!(parsed && onFatal?.())) nextSource(c); };
+      video.onerror = async () => {
+        if (!(await hasNet())) { if (current === c) waitForNet(c); return; }
+        if (!(parsed && onFatal?.())) nextSource(c);
+      };
       video.play().catch(() => {});
     } else {
       showOverlay("<p>Tu navegador no soporta HLS.</p>");
@@ -920,6 +934,66 @@
   });
 
   function reloadChannel() { if (current) play(current, sourceIdx); }
+
+  // ---------- Cortes de conexión ----------
+  // Si se va internet (corte de luz, router reiniciándose…), el canal no se da
+  // por perdido ni se salta a otra fuente: se espera y, al volver la conexión,
+  // se pone otra vez solo. navigator.onLine no basta (con wifi pero sin
+  // internet dice «en línea»), así que se comprueba con una petición mínima.
+  const NET_PROBE = "https://www.gstatic.com/generate_204";
+  async function hasNet() {
+    if (!navigator.onLine) return false;
+    try {
+      await fetch(NET_PROBE, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(5000) });
+      return true;
+    } catch { return false; }
+  }
+  function waitForNet(c) {
+    if (netWait) return;
+    stop();
+    showOverlay(`<p>Sin conexión a internet.</p><p class="small">${esc(c.name)} volverá solo en cuanto vuelva la conexión.</p>`);
+    netWait = { c, idx: sourceIdx, timer: null };
+    netCheckSoon(3000);
+  }
+  function netCheckSoon(ms) {
+    if (!netWait) return;
+    clearTimeout(netWait.timer);
+    netWait.timer = setTimeout(async () => {
+      if (!netWait) return;
+      if (!(await hasNet())) return netCheckSoon(5000);
+      const { c, idx } = netWait;
+      netWait = null;
+      if (current === c) play(c, idx);
+    }, ms);
+  }
+  // Reproductores web (Twitch, YouTube, webs oficiales): no sabemos si fallan,
+  // así que si el sistema avisa de que se fue la conexión, al volver se recargan.
+  let wentOffline = false;
+  addEventListener("offline", () => { wentOffline = true; });
+  addEventListener("online", () => {
+    if (netWait) return netCheckSoon(500);
+    if (wentOffline && current && currentSource()?.kind !== "hls") setTimeout(reloadChannel, 1500);
+    wentOffline = false;
+  });
+  // Vídeo propio (HLS) que se queda congelado sin dar error (sin haberlo pausado
+  // tú): sin internet se espera a la conexión; con internet, a los 30 s se recarga.
+  let frozen = { key: "", t: -1, since: 0 };
+  setInterval(async () => {
+    const s = currentSource();
+    if (!current || !s || s.kind !== "hls" || video.hidden || netWait || video.paused) { frozen.key = ""; return; }
+    const key = `${current.id}|${sourceIdx}`;
+    if (frozen.key !== key || video.currentTime !== frozen.t) { frozen = { key, t: video.currentTime, since: Date.now() }; return; }
+    const stuck = Date.now() - frozen.since;
+    if (stuck < 10 * 1000) return;
+    const c = current;
+    // A los 10 s parado: si no hay internet, se avisa ya; si lo hay, se le da
+    // hasta 30 s (puede estar cargando) antes de recargar.
+    if (!(await hasNet())) { frozen.key = ""; if (current === c) waitForNet(c); return; }
+    if (stuck < 30 * 1000) return;
+    frozen.key = "";
+    console.info("vídeo congelado: recargando", c.name);
+    if (current === c) reloadChannel();
+  }, 5000);
 
   // ---------- Vigilante de emisiones web (escritorio) ----------
   // Algunos directos (sobre todo los de YouTube, como La Séptima) se quedan en

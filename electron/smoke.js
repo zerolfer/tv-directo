@@ -21,10 +21,29 @@ module.exports = (win, channelId) => {
     });
   });
   win.webContents.once("did-finish-load", async () => {
+    const shot0 = async (name) => {
+      try { fs.writeFileSync(path.join(out, `smoke-${channelId}-${name}.png`), (await win.webContents.capturePage()).toPNG()); } catch {}
+    };
     for (let i = 0; i < 40 && !(await win.webContents.executeJavaScript("window.__ready")); i++) await wait(500);
     if (process.env.TV_SMOKE_TAB) await win.webContents.executeJavaScript(`document.querySelector('[data-tab="${process.env.TV_SMOKE_TAB}"]').click()`);
     await win.webContents.executeJavaScript(`window.__play(${JSON.stringify(channelId)})`);
     if (process.env.TV_SMOKE_JS) await win.webContents.executeJavaScript(process.env.TV_SMOKE_JS).catch((e) => console.log("js", e.message));
+    if (process.env.TV_SMOKE_OFFLINE) {
+      // Corte de conexión simulado: TV_SMOKE_OFFLINE="segundos hasta el corte,duración"
+      const [at, dur] = process.env.TV_SMOKE_OFFLINE.split(",").map(Number);
+      const state = `(() => ({ overlay: document.querySelector('#overlay')?.hidden ? '' : (document.querySelector('#overlay')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 90), t: Math.round(document.querySelector('video')?.currentTime || 0), paused: document.querySelector('video')?.paused }))()`;
+      const log = async (tag) => console.log(`OFFLINE ${tag} ${JSON.stringify(await win.webContents.executeJavaScript(state))}`);
+      await wait(at * 1000); await log("antes");
+      const dbg = win.webContents.debugger;
+      dbg.attach("1.3");
+      await dbg.sendCommand("Network.enable");
+      const net = (offline) => dbg.sendCommand("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      await net(true);
+      for (let i = 0; i < dur; i += 5) { await wait(5000); await log(`sin red ${i + 5}s`); }
+      await shot0("offline");
+      await net(false);
+      for (let i = 0; i < 30; i += 5) { await wait(5000); await log(`con red ${i + 5}s`); }
+    }
     if (process.env.TV_SMOKE_LOOPJS) {
       let last = "";
       for (let i = 0; i < Number(process.env.TV_SMOKE_LOOPS || 30); i++) {

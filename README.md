@@ -67,6 +67,12 @@ La app instalada busca versiones nuevas en las releases de GitHub al arrancar y 
 
 Para publicar una versión: subir la versión en `package.json`, `npm run dist` y crear la release `vX.Y.Z` con estos tres ficheros de `dist/`: `TV-en-Directo-Setup-X.Y.Z.exe`, su `.exe.blockmap` y `latest.yml` (sin `latest.yml` las apps instaladas no ven la versión nueva).
 
+## Si se va internet
+
+Si se corta la conexión (corte de luz, router reiniciándose…), el canal no se da por perdido ni salta a otra fuente: a los ~10 s de quedarse parado el vídeo sale «Sin conexión a internet» y, en cuanto vuelve, el canal se pone solo. Si el vídeo se congela teniendo internet, a los 30 s se recarga. La conexión se comprueba con una petición mínima a `gstatic.com/generate_204` (con wifi pero sin internet, el navegador dice que está en línea). Los reproductores web (Twitch, YouTube…) se recargan cuando el sistema avisa de que ha vuelto la conexión.
+
+Prueba: `TV_SMOKE=la1 TV_SMOKE_OFFLINE=10,40 npx electron .` corta la red 40 s a los 10 s de empezar.
+
 ## Qué echan ahora
 
 Cada canal muestra en la lista el programa que está emitiendo, y bajo el vídeo hasta qué hora dura y qué viene después. Sale de la guía de TDTChannels (`epg/TV.json`, unos 4 MB), recortada a las próximas 12 horas en `lib/epg.js`: en la app la pide Electron (`epg:get`) y en la web la función de Vercel `api/epg.js`. Antena 3 y La Sexta no están en esa guía: su programa sale de la API de atresplayer que ya da el enlace del directo (no dice cuál viene después).
