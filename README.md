@@ -92,6 +92,8 @@ En «★ Favoritos», arrastra un canal para cambiarlo de sitio (en el móvil, m
 
 En pantallas táctiles, «Pantalla completa» pone solo el vídeo, sin botones, y gira a horizontal (Android). En iPhone usa el reproductor del sistema, que gira solo.
 
+A pantalla completa (Android), deslizar el dedo hacia arriba sobre el vídeo pasa al canal siguiente y hacia abajo al anterior; un momento sale arriba a la izquierda el nombre del canal y lo que echan. Un toque sigue mostrando los controles del reproductor. Deslizando solo se pasa por canales con el reproductor propio: en Twitch, YouTube o las webs oficiales los gestos se los queda su página y no podrías seguir cambiando.
+
 ## Escudo (bloqueador integrado)
 
 Solo en la app de escritorio. Es el botón 🛡 de arriba a la izquierda: muestra cuántas peticiones lleva bloqueadas y al pulsarlo se activa o desactiva.

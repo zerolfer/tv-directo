@@ -204,3 +204,8 @@ body.reordering, body.reordering * { cursor: grabbing !important; }
 /* Móvil: pantalla completa solo del vídeo, a toda la pantalla */
 .player:fullscreen { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0; }
 .player:fullscreen .watch-pill { display: none; }
+/* Móvil a pantalla completa: al cambiar de canal deslizando, su nombre un momento */
+.zap { position: absolute; top: 12px; left: 12px; z-index: 7; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 8px 12px 8px 8px; border-radius: 10px; background: rgba(13, 15, 20, .78); pointer-events: none; }
+.zap img { width: 32px; height: 32px; border-radius: 6px; object-fit: contain; background: #fff; }
+.zap div { color: var(--text); font-size: 14px; line-height: 1.25; min-width: 0; }
+.zap small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -699,10 +699,15 @@
   });
 
   // ---------- Controles (botones y teclado) ----------
-  function changeChannel(dir) {
+  function changeChannel(dir, { ownPlayer = false } = {}) {
     const list = flat.length ? flat : channels;
-    const idx = list.findIndex((c) => c.id === current?.id);
-    play(list[(idx + dir + list.length) % list.length]);
+    let idx = list.findIndex((c) => c.id === current?.id);
+    for (let n = 0; n < list.length; n++) {
+      idx = (idx + dir + list.length) % list.length;
+      // Deslizando, solo canales con nuestro reproductor (en los demás el gesto
+      // se lo queda su página y no podrías seguir cambiando)
+      if (!ownPlayer || list[idx].sources[0]?.kind === "hls") return play(list[idx]);
+    }
   }
 
   // Silencia tanto el vídeo propio (RTVE…) como el reproductor web
@@ -934,6 +939,39 @@
   });
 
   function reloadChannel() { if (current) play(current, sourceIdx); }
+
+  // ---------- Gestos en el móvil (pantalla completa) ----------
+  // Deslizar hacia arriba: canal siguiente; hacia abajo: anterior. Un toque se
+  // deja al reproductor (sus controles). Solo funciona sobre nuestro vídeo: en
+  // Twitch, YouTube o las webs oficiales los gestos se los queda su página, así
+  // que deslizando se saltan esos canales.
+  let swipe = null;
+  let zapTimer = null;
+  const playerEl = $("#player");
+  playerEl.addEventListener("touchstart", (e) => {
+    swipe = document.fullscreenElement && e.touches.length === 1
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+  }, { passive: true });
+  playerEl.addEventListener("touchend", (e) => {
+    if (!swipe) return;
+    const p = e.changedTouches[0];
+    const dx = p.clientX - swipe.x, dy = p.clientY - swipe.y;
+    const quick = Date.now() - swipe.t < 700;
+    swipe = null;
+    if (!quick || Math.abs(dy) < 60 || Math.abs(dy) < 2 * Math.abs(dx)) return;
+    changeChannel(dy < 0 ? 1 : -1, { ownPlayer: true });
+    showZap();
+  }, { passive: true });
+  function showZap() {
+    if (!current) return;
+    const el = $("#zap");
+    const p = program(current);
+    el.innerHTML = (current.logo ? `<img src="${esc(current.logo)}" alt="" onerror="this.remove()">` : "") +
+      `<div>${esc(current.name)}${p ? `<small>${esc(p.now[2])}</small>` : ""}</div>`;
+    el.hidden = false;
+    clearTimeout(zapTimer);
+    zapTimer = setTimeout(() => (el.hidden = true), 2000);
+  }
 
   // ---------- Cortes de conexión ----------
   // Si se va internet (corte de luz, router reiniciándose…), el canal no se da
