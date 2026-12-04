@@ -1,16 +1,17 @@
 {
   "name": "tv-directo",
-  "version": "0.5.11",
+  "version": "0.5.12",
   "description": "TV en directo de España con bloqueador integrado",
   "main": "electron/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "web": "python -m http.server 8765",
-    "dist": "electron-builder --win nsis"
+    "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
+    "electron-updater": "^6.8.11",
     "hls.js": "^1.7.4"
   },
   "devDependencies": {
@@ -47,7 +48,15 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "TV en Directo"
-    }
+      "shortcutName": "TV en Directo",
+      "artifactName": "TV-en-Directo-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "zerolfer",
+        "repo": "tv-directo"
+      }
+    ]
   }
 }

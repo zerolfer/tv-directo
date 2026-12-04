@@ -61,6 +61,12 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 - Publicada en https://tv-directo.vercel.app.
 - En Vercel: importar el repositorio, «Framework Preset: Other» y desplegar. Cada push a `main` lo vuelve a publicar.
 
+## Actualizaciones
+
+La app instalada busca versiones nuevas en las releases de GitHub al arrancar y cada 4 horas. Si hay una, la descarga en segundo plano, avisa con una notificación y se instala al cerrar la app (o al pulsar el aviso, que reinicia ya). Registro: `updates.log` en `%APPDATA%	v-directo`.
+
+Para publicar una versión: subir la versión en `package.json`, `npm run dist` y crear la release `vX.Y.Z` con estos tres ficheros de `dist/`: `TV-en-Directo-Setup-X.Y.Z.exe`, su `.exe.blockmap` y `latest.yml` (sin `latest.yml` las apps instaladas no ven la versión nueva).
+
 ## ¿Está emitiendo?
 
 Los streamers de Twitch se marcan «● En directo» (en rojo, y salen primero) o «Sin emitir». Los canales de TV «solo a ratos» de TDTChannels solo se marcan cuando no emiten («Sin emitir», atenuado), sin cambiar su orden. Solo se miran los que están a la vista (favoritos, grupos abiertos, búsqueda) y el que estás viendo, cada uno como mucho cada 3 minutos.

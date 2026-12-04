@@ -162,5 +162,34 @@ function autoPlay(contents) {
     .catch(() => {});
 }
 
-app.whenReady().then(createWindow);
+// Actualizaciones automáticas desde las releases de GitHub: se descargan solas
+// y se instalan al cerrar la app (o al pulsar el aviso, reiniciando ya).
+// Registro en updates.log, en la carpeta de datos de la app.
+function setupUpdates() {
+  if (!app.isPackaged || process.env.TV_NO_UPDATE) return;
+  const fs = require("fs");
+  const { autoUpdater } = require("electron-updater");
+  const logFile = path.join(app.getPath("userData"), "updates.log");
+  const log = (lvl) => (m) => {
+    try { fs.appendFileSync(logFile, `${new Date().toISOString()} ${lvl} ${m}\n`); } catch {}
+  };
+  autoUpdater.logger = { info: log("info"), warn: log("warn"), error: log("error"), debug: () => {} };
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("update-downloaded", (info) => {
+    if (!Notification.isSupported()) return;
+    const n = new Notification({
+      title: "Nueva versión de TV en Directo",
+      body: `La ${info.version} se instalará al cerrar la app. Pulsa aquí para reiniciar ya.`,
+      icon: path.join(__dirname, "..", "assets", "icon.png"),
+    });
+    n.on("click", () => autoUpdater.quitAndInstall(true, true));
+    n.show();
+  });
+  const check = () => autoUpdater.checkForUpdates().catch((e) => log("error")(e?.message || e));
+  setTimeout(check, 10 * 1000);
+  setInterval(check, 4 * 60 * 60 * 1000);
+}
+
+app.whenReady().then(createWindow).then(setupUpdates);
 app.on("window-all-closed", () => app.quit());
