@@ -17,6 +17,7 @@
     last: "tvdirecto.ultimo",
     region: "tvdirecto.comunidad",
     open: "tvdirecto.gruposAbiertos",
+    banner: "tvdirecto.bannerAppCerrado",
   };
   const load = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } };
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
@@ -852,6 +853,18 @@
   // Para pruebas automáticas (electron/smoke.js)
   window.__play = (id) => { const c = channels.find((x) => x.id === id); if (c) play(c); };
   window.__ready = false;
+
+  // ---------- Franja «instala la app» (solo versión web) ----------
+  // Se cierra con la × y no vuelve a salir en ese navegador.
+  const banner = $("#app-banner");
+  if (!desktop && !localStorage.getItem(LS.banner)) {
+    $("#app-banner-cta").href = window.DESKTOP_APP_URL;
+    banner.hidden = false;
+    $("#app-banner-close").addEventListener("click", () => {
+      banner.hidden = true;
+      localStorage.setItem(LS.banner, "1");
+    });
+  }
 
   // ---------- Inicio ----------
   render();

@@ -105,3 +105,7 @@ window.TDT_LIST_URL = "https://www.tdtchannels.com/lists/tv.json";
 
 // Identificación de la app ante YouTube (sin ella, sus vídeos incrustados dan "Error 153")
 window.YT_REFERRER = "https://es.local.tvdirecto/";
+
+// Descarga de la app de escritorio (franja de la versión web). Ojo: el
+// repositorio es privado, así que este enlace solo funciona con sesión en GitHub.
+window.DESKTOP_APP_URL = "https://github.com/zerolfer/tv-directo/releases/latest";

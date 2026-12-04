@@ -19,7 +19,7 @@ npm run dist
 
 Para actualizar la app instalada tras cambiar el código: `npm run dist` y vuelve a ejecutar el instalador. Se desinstala desde Configuración → Aplicaciones.
 
-Versión web (sin escudo; Antena 3 y La Sexta solo tienen la emisión directa, porque atresplayer incrustado pone un muro de cookies que no se puede cerrar):
+Versión web (sin escudo; Antena 3 y La Sexta solo tienen la emisión directa, porque atresplayer incrustado pone un muro de cookies que no se puede cerrar). Arriba muestra una franja que invita a instalar la app de escritorio (enlace en `DESKTOP_APP_URL`, `channels.js`); al cerrarla no vuelve a salir:
 
 ```powershell
 npm run web
