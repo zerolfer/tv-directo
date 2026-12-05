@@ -14,6 +14,7 @@ module.exports = async (req, res) => {
         const body = await r.text();
         JSON.parse(body); // que sea JSON de verdad
         res.setHeader("content-type", "application/json; charset=utf-8");
+        res.setHeader("access-control-allow-origin", "*"); // la app de escritorio también lo usa
         res.setHeader("cache-control", "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400");
         return res.status(200).send(body);
       }

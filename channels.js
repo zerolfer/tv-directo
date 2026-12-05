@@ -134,6 +134,8 @@ window.TDT_LIST_URL = "https://www.tdtchannels.com/lists/tv.json";
 window.ATRES_PROXY = null;
 // TDTChannels a veces no da permiso a otros dominios: reenvío de vercel.json.
 window.TDT_LIST_PROXY = "/tdt/tv.json";
+// La app de escritorio no tiene ese reenvío: usa el de la web publicada.
+window.TDT_LIST_PROXY_WEB = "https://tv-directo.vercel.app/tdt/tv.json";
 
 // Identificación de la app ante YouTube (sin ella, sus vídeos incrustados dan "Error 153")
 window.YT_REFERRER = "https://es.local.tvdirecto/";

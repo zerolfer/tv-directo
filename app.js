@@ -152,11 +152,13 @@
   // Prueba las URLs en orden y devuelve el primer JSON que llegue. Sirve para
   // pedir algo directamente y, si el navegador lo bloquea (CORS, p. ej. desde
   // Vercel), pasar por el reenvío propio. Igual en la app y en la web.
-  async function fetchJsonFirst(urls) {
+  // Cada petición, como mucho 12 s: hay redes (proxies, filtros de empresa)
+  // que retienen la conexión sin contestar y nos dejarían esperando siempre.
+  async function fetchJsonFirst(urls, timeout = 12000) {
     let err;
     for (const u of urls.filter(Boolean)) {
       try {
-        const r = await fetch(u, { cache: "no-store" });
+        const r = await fetch(u, { cache: "no-store", signal: AbortSignal.timeout(timeout) });
         if (!r.ok) throw new Error(`${r.status} ${u}`);
         return await r.json();
       } catch (e) { err = e; }
@@ -225,7 +227,21 @@
   async function loadTdt() {
     statusEl.textContent = "Cargando canales…";
     try {
-      const data = await fetchJsonRetry([window.TDT_LIST_URL, window.TDT_LIST_PROXY]);
+      // Fuentes en orden: TDTChannels, el reenvío de esta web (si es la web
+      // publicada) o el de tv-directo.vercel.app (app de escritorio, localhost…)
+      // y, si nada responde, la última lista buena que guardamos.
+      const urls = [window.TDT_LIST_URL, location.protocol.startsWith("http") ? window.TDT_LIST_PROXY : null, window.TDT_LIST_PROXY_WEB];
+      let data;
+      const saved = localStorage.getItem("tdtList");
+      try {
+        // Con una lista guardada no insistimos: mejor mostrarla ya
+        data = await fetchJsonRetry([...new Set(urls)], saved ? [] : [1000, 3000]);
+        try { localStorage.setItem("tdtList", JSON.stringify(data)); } catch {}
+      } catch (e) {
+        if (!saved) throw e;
+        console.warn("Lista de TDTChannels no disponible; uso la guardada", e.message);
+        data = JSON.parse(saved);
+      }
       const spain = data.countries.find((c) => c.name === "Spain");
       const ambitGroup = {};
       for (const g of window.GROUPS) for (const a of g.ambits || []) ambitGroup[a] = g.id;
