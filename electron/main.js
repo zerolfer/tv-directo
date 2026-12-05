@@ -195,7 +195,26 @@ div[class*="StyledGlobalWrapper"] > div[class*="StyledBackground"]:empty
 { display: none !important; }
 `;
 
+// Mediaset Infinity no arranca el directo hasta que se responde a su aviso de
+// cookies (Didomi), que el escudo oculta. Respondemos «rechazar todo».
+const MEDIASET_REJECT = `(() => {
+  let tries = 0;
+  const t = setInterval(() => {
+    const D = window.Didomi;
+    try {
+      if (D && D.isReady && D.isReady()) {
+        if (D.shouldConsentBeCollected()) D.setUserDisagreeToAll();
+        clearInterval(t);
+      } else if (++tries > 60) clearInterval(t);
+    } catch { clearInterval(t); }
+  }, 500);
+})()`;
+
 function autoPlay(contents) {
+  if (/mediasetinfinity\.es\/directo\//.test(contents.getURL())) {
+    contents.executeJavaScript(MEDIASET_REJECT).catch(() => {});
+    return;
+  }
   if (!/atresplayer\.com\/directos\//.test(contents.getURL())) return;
   contents.insertCSS(ATRES_UI_CSS, { cssOrigin: "user" }).catch(() => {});
   contents

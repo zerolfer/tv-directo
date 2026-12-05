@@ -29,7 +29,7 @@ body.qc-cmp-ui-showing, body.onetrust-no-scroll
 // Sitios que se niegan a emitir si se bloquea su publicidad (detectan el
 // bloqueador). En ellos dejamos pasar los anuncios, pero seguimos ocultando
 // los avisos de cookies con el CSS de arriba.
-const ADS_ALLOWED = ["atresplayer.com", "atresmedia.com"];
+const ADS_ALLOWED = ["atresplayer.com", "atresmedia.com", "mediasetinfinity.es"];
 
 const LISTS_MAX_AGE = 3 * 24 * 3600 * 1000; // refrescar listas cada 3 días
 
