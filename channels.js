@@ -19,7 +19,7 @@ const ATRES_NOTE = "Emisión directa de Atresmedia, sin los anuncios del reprodu
 // Telecinco y Cuatro: Mediaset solo emite desde su web (Mediaset Infinity); su
 // servidor de vídeo rechaza el enlace si no lo pide su propio reproductor y
 // TDTChannels ya no lista ninguna emisión. La app abre la web y amplía el vídeo.
-const MEDIASET_NOTE = "Desde la web de Mediaset Infinity (solo emite allí). Incluye su publicidad.";
+const MEDIASET_NOTE = "Desde la web de Mediaset Infinity (solo emite allí), sin los anuncios de su reproductor.";
 
 window.CORE_CHANNELS = [
   {

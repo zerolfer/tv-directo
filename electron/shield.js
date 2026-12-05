@@ -31,6 +31,21 @@ body.qc-cmp-ui-showing, body.onetrust-no-scroll
 // los avisos de cookies con el CSS de arriba.
 const ADS_ALLOWED = ["atresplayer.com", "atresmedia.com", "mediasetinfinity.es"];
 
+// Mediaset Infinity: su directo llega por Google DAI (el mismo sistema que sus
+// anuncios), así que no se puede bloquear todo. Cortamos solo las peticiones de
+// anuncios del reproductor (IMA): el directo sigue funcionando.
+const MEDIASET_PAGE = /(^|\.)mediasetinfinity\.es$/;
+// Probado (2026-12): con estas peticiones cortadas el directo empieza en ~8 s
+// sin anuncios. Cortar también los vídeos de los anuncios (googlevideo, 2mdn,
+// Amazon) o el script adanalytics.js deja el reproductor parado.
+const MEDIASET_ADS = [
+  /pubads\.g\.doubleclick\.net\/gampad\//,
+  /securepubads\.g\.doubleclick\.net\//,
+  /googleads\.g\.doubleclick\.net\//,
+  /\.googlesyndication\.com\//,
+  /\.adtrafficquality\.google\//,
+];
+
 const LISTS_MAX_AGE = 3 * 24 * 3600 * 1000; // refrescar listas cada 3 días
 
 class Shield {
@@ -93,7 +108,16 @@ class Shield {
       const orig = b[name];
       b[name] = (...args) => (allowed(pageOf(args[0]?.webContents ?? args[0]?.sender)) ? pass(...args) : orig(...args));
     };
-    wrap("onBeforeRequest", (_d, cb) => cb({}));
+    const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ""; } };
+    wrap("onBeforeRequest", (d, cb) => {
+      const page = pageOf(d.webContents ?? d.sender);
+      if (this.enabled && MEDIASET_PAGE.test(hostOf(page)) && MEDIASET_ADS.some((re) => re.test(d.url))) {
+        this.blockedCount++;
+        this.emit();
+        return cb({ cancel: true });
+      }
+      cb({});
+    });
     wrap("onHeadersReceived", (_d, cb) => cb({}));
     wrap("onInjectCosmeticFilters", () => undefined);
   }
