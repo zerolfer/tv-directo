@@ -67,6 +67,20 @@
   }
 
   if (desktop) {
+    document.body.classList.add("desktop"); // barra de título propia (styles.css)
+    // Sus botones: minimizar, maximizar/restaurar y cerrar
+    const w = window.tvApp.win;
+    const maxBtn = $("#tb-max");
+    const paintMax = (on) => {
+      maxBtn.innerHTML = on ? "&#xE923;" : "&#xE922;";
+      maxBtn.title = maxBtn.ariaLabel = on ? "Restaurar" : "Maximizar";
+    };
+    $("#tb-min").addEventListener("click", () => w.minimize());
+    maxBtn.addEventListener("click", () => w.maximize());
+    $("#tb-close").addEventListener("click", () => window.tvApp.closeWindow());
+    // (Doble clic en la barra para maximizar y arrastrarla a los bordes los hace Windows solo)
+    w.onMax(paintMax);
+    w.isMaximized().then(paintMax);
     const wv = makeWebview();
     frame.replaceWith(wv);
     frame = wv;
@@ -1122,10 +1136,13 @@
     } catch (e) { console.warn("imagen en imagen", e.message); }
   }
   $("#mini-exit").addEventListener("click", () => mini && toggleMini());
-  // En la ventana flotante, su barra de título dice qué canal y qué programa
+  $("#mini-close").addEventListener("click", () => window.tvApp?.closeWindow?.());
+  // Nombre del canal (y programa) en la franja de la ventana flotante
   function updateTitle() {
     const p = current && program(current);
-    document.title = mini && current ? [current.name, p?.now[2]].filter(Boolean).join(" · ") : baseTitle;
+    const label = current ? [current.name, p?.now[2]].filter(Boolean).join(" · ") : "";
+    document.title = mini && current ? label : baseTitle;
+    $("#mini-bar-name").textContent = label;
   }
 
   // ---------- Gestos en el móvil (pantalla completa) ----------

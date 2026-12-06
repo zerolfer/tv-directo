@@ -9,6 +9,13 @@ contextBridge.exposeInMainWorld("tvApp", {
   liveCheck: (targets) => ipcRenderer.invoke("live:check", targets),
   epg: () => ipcRenderer.invoke("epg:get"),
   mini: (on) => ipcRenderer.invoke("mini:set", on),
+  closeWindow: () => ipcRenderer.invoke("win:close"),
+  win: {
+    minimize: () => ipcRenderer.invoke("win:minimize"),
+    maximize: () => ipcRenderer.invoke("win:maximize"),
+    isMaximized: () => ipcRenderer.invoke("win:isMaximized"),
+    onMax: (fn) => ipcRenderer.on("win:max", (_e, on) => fn(on)),
+  },
   cast: {
     onDevices: (fn) => {
       ipcRenderer.on("cast:devices", (_e, list) => fn(list));

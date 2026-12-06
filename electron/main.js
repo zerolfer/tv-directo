@@ -32,6 +32,10 @@ async function createWindow() {
     title: "TV en Directo",
     backgroundColor: "#0d0f14",
     autoHideMenuBar: true,
+    // Sin marco de Windows: la barra de título y sus botones los pone la página
+    // (index.html). Así, en la ventana flotante desaparecen del todo y solo
+    // queda el vídeo. (Con titleBarOverlay, Windows dejaba sus botones encima.)
+    frame: false,
     icon: path.join(__dirname, "..", "assets", "icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -41,6 +45,9 @@ async function createWindow() {
   });
 
   shield.onChange((s) => win && !win.isDestroyed() && win.webContents.send("shield:state", s));
+  // Icono de maximizar / restaurar de la barra de título propia
+  win.on("maximize", () => win.webContents.send("win:max", true));
+  win.on("unmaximize", () => win.webContents.send("win:max", false));
   win.loadFile(path.join(__dirname, "..", "index.html"));
 
   if (process.env.TV_SMOKE && !app.isPackaged) require("./smoke")(win, process.env.TV_SMOKE);
@@ -95,7 +102,9 @@ ipcMain.handle("mini:set", (_e, on) => {
     if (win.isFullScreen()) win.setFullScreen(false);
     normal = { bounds: win.getNormalBounds(), max: win.isMaximized() };
     if (normal.max) win.unmaximize();
-    win.setMinimumSize(320, 200);
+    win.setMinimumSize(240, 135);
+    // La ventana mantiene siempre la proporción 16:9 al cambiar de tamaño.
+    win.setAspectRatio(16 / 9);
     if (miniBounds) win.setBounds(miniBounds);
     else {
       win.setContentSize(480, 270);
@@ -107,6 +116,7 @@ ipcMain.handle("mini:set", (_e, on) => {
   } else if (!on && normal) {
     miniBounds = win.getBounds();
     win.setAlwaysOnTop(false);
+    win.setAspectRatio(0); // libre otra vez
     win.setMinimumSize(800, 500);
     win.setBounds(normal.bounds);
     if (normal.max) win.maximize();
@@ -114,6 +124,13 @@ ipcMain.handle("mini:set", (_e, on) => {
   }
   return on;
 });
+
+// Botones de la barra de título propia (y cerrar desde la franja flotante)
+const alive = () => win && !win.isDestroyed();
+ipcMain.handle("win:close", () => alive() && win.close());
+ipcMain.handle("win:minimize", () => alive() && win.minimize());
+ipcMain.handle("win:maximize", () => alive() && (win.isMaximized() ? win.unmaximize() : win.maximize()));
+ipcMain.handle("win:isMaximized", () => alive() && win.isMaximized());
 
 // Enviar a la tele (Chromecast): ver cast.js
 const cast = require("./cast");

@@ -15,6 +15,14 @@
   <script src="vendor/hls.min.js"></script>
 </head>
 <body>
+  <!-- Barra de título propia (solo app de escritorio). La barra blanca de
+       Windows se sustituye por esta, oscura; en flotante se oculta del todo. -->
+  <div class="titlebar" id="titlebar">
+    <span class="titlebar-name">TV en Directo</span>
+    <button class="tb-btn" id="tb-min" title="Minimizar" aria-label="Minimizar">&#xE921;</button>
+    <button class="tb-btn" id="tb-max" title="Maximizar" aria-label="Maximizar">&#xE922;</button>
+    <button class="tb-btn tb-close" id="tb-close" title="Cerrar" aria-label="Cerrar">&#xE8BB;</button>
+  </div>
   <div class="app">
     <aside class="sidebar">
       <header class="brand">
@@ -54,7 +62,13 @@
         <div class="watch-pill" id="watch-pill" hidden></div>
         <div class="zap" id="zap" hidden></div>
         <div class="cast-menu" id="cast-menu" hidden></div>
-        <button class="mini-exit" id="mini-exit" data-act="mini" title="Volver a la ventana normal (Esc)">⤢</button>
+        <!-- Franja de la ventana flotante: aparece al pasar el ratón. Se arrastra
+             desde ella para mover la ventana; a la derecha, volver y cerrar. -->
+        <div class="mini-bar" id="mini-bar">
+          <span class="mini-bar-name" id="mini-bar-name"></span>
+          <button class="mini-bar-btn" id="mini-exit" title="Volver a la ventana normal (Esc)" aria-label="Volver a la ventana normal">⤢</button>
+          <button class="mini-bar-btn" id="mini-close" title="Cerrar" aria-label="Cerrar">✕</button>
+        </div>
       </div>
 
       <div class="controls" id="controls">
