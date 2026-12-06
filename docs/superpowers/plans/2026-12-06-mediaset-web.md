@@ -38,3 +38,10 @@
 - Pantalla móvil de 390 px: scrollWidth=390; vídeo dentro del ancho disponible.
 - Revisión independiente completada y observación corregida; comprobación de sintaxis y git diff --check aprobadas.
 - Pendiente fuera de este cambio: publicar y comprobar la región/cuotas de Vercel. No se ha desplegado ni creado instalador.
+
+## Ajuste durante el despliegue (6 de diciembre de 2026)
+- Primer despliegue publicado en Vercel; su registro mostró «Sin vídeo abierto» al resolver el SMIL desde el servidor extranjero.
+- Diagnóstico confirmado: un token obtenido desde España permite a la función publicada transportar maestro, variante y segmento con HTTP 200.
+- Cambio: la API devuelve la referencia SMIL de la fuente abierta y el navegador la resuelve desde la ubicación del usuario; la función conserva el transporte restringido del vídeo.
+- Nueve pruebas unitarias aprobadas y reproducción local en Chrome de Telecinco/Cuatro sin errores.
+- Regresión reproducida en Chrome al retrasar el primer SMIL y cambiar Telecinco → Cuatro → Telecinco: aparecían dos reproductores. Se añade un identificador de intento invalidado al detener/cambiar canal.

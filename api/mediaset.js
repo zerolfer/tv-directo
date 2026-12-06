@@ -59,7 +59,8 @@ function createHandler(fetcher = fetch) {
     }
     try {
       if (!target) {
-        // Pedimos el enlace de nuevo al cargar/renovar: los tokens caducan.
+        // El SMIL geolocalizado debe pedirlo el navegador desde España.
+        // Vercel no tiene una región de ejecución española.
         const feed = JSON.parse((await readLimited(await get(`${FEED}?form=json&byGuid=${STATIONS[channel]}_STATION`))).toString());
         const station = feed.entries?.[0];
         const sources = Object.values(station?.["plstation$tuningInstruction"] || {}).flat();
@@ -70,10 +71,7 @@ function createHandler(fetcher = fetch) {
         const link = new URL(source["plstation$publicUrls"]?.[0]);
         if (link.origin !== "https://link.api.eu.theplatform.com" || !/^\/s\/RJmEdr\/[\w-]+$/.test(link.pathname)) throw new Error("Fuente no permitida");
         link.search = "?format=SMIL&formats=M3U&tracking=true";
-        const smil = (await readLimited(await get(link))).toString();
-        const src = smil.match(/<video\b[^>]*\bsrc="([^"]+)"/i)?.[1];
-        if (!src || /\bsecurity="[^"]+"/i.test(smil)) throw new Error("Sin vídeo abierto");
-        target = mediaUrl(src.replace(/&amp;/g, "&"));
+        return res.status(200).json({ smil: link.href });
       }
       const r = await get(target);
       const bytes = await readLimited(r);

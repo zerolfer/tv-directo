@@ -58,10 +58,10 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 
 ### Mediaset en la web
 
-- `api/mediaset.js` consulta la ficha oficial de cada canal y selecciona su variante HLS sin cifrar para España. Pide un enlace nuevo al iniciar o renovar; no guarda tokens en el catálogo ni utiliza variantes DRM.
+- `api/mediaset.js` consulta la ficha oficial y devuelve la referencia a su variante HLS sin cifrar para España. El navegador pide el SMIL y su token desde el dispositivo del usuario: Vercel no tiene una región de ejecución española y Mediaset rechaza resolver ese enlace desde sus servidores. La pasarela sí puede transportar el vídeo una vez obtenido el token. No se guardan tokens en el catálogo ni se utilizan variantes DRM.
 - El CDN exige que las peticiones procedan de Mediaset. La función reenvía los manifiestos y segmentos con el Referer oficial, reescribiendo sus referencias para que el navegador pueda reproducirlos con hls.js. Solo admite el dominio oficial de vídeo y las rutas lineales conocidas; rechaza redirecciones, destinos ajenos y respuestas de más de 4 MiB.
 - La app de escritorio conserva su reproductor oficial. En la web, si falla la emisión, se ofrece abrir Mediaset Infinity: su página prohíbe incrustarse en otros dominios.
-- **El vídeo pasa por Vercel**: consume transferencia y ejecuciones de funciones durante toda la reproducción. Hay que tener en cuenta las cuotas del plan. La región de las funciones debe permitir acceder a las emisiones españolas; las restricciones geográficas del proveedor siguen aplicándose.
+- **El vídeo pasa por Vercel**: consume transferencia y ejecuciones de funciones durante toda la reproducción. Hay que tener en cuenta las cuotas del plan. El usuario debe estar en España para obtener el enlace; las restricciones geográficas del proveedor siguen aplicándose.
 - Se omiten las variantes de más de 3,5 Mbps para evitar segmentos demasiado grandes para Vercel. Se conserva la variante HD de 720p de menor bitrate cuando está disponible.
 - `npm run web` usa ahora un servidor Node local en `http://localhost:8765` que también ejecuta las funciones. Un servidor exclusivamente estático (como `python -m http.server`) no permite ver estos canales.
 - Comprobaciones automáticas: `node --test tests/mediaset.test.js`.

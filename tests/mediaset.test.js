@@ -29,7 +29,7 @@ async function request(query, fetcher) {
   return { ...res, headers };
 }
 
-test("resuelve HLS sin cifrar y reescribe variantes, pistas y parámetros", async () => {
+test("devuelve la fuente abierta para resolver el token desde el navegador en España", async () => {
   const calls = [];
   const result = await request({ channel: "telecinco" }, async (url, opts) => {
     calls.push([String(url), opts]);
@@ -39,15 +39,25 @@ test("resuelve HLS sin cifrar y reescribe variantes, pistas y parámetros", asyn
         { "plstation$format": "application/x-mpegURL", "plstation$protectionScheme": "", "plstation$assetTypes": ["geoES", "captionNo"], "plstation$publicUrls": ["https://link.api.eu.theplatform.com/s/RJmEdr/test"] },
       ] },
     }] });
-    if (calls.length === 2) return new Response(`<smil><video src="${root}ctv.m3u8?a=1&amp;b=2" /></smil>`);
-    return new Response('#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,URI="subs.m3u8?x=1"\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvideo.m3u8?x=2\n', { headers: { "content-type": "application/vnd.apple.mpegurl" } });
+    throw new Error("El servidor no debe resolver el SMIL geolocalizado");
+  });
+  assert.equal(result.code, 200);
+  assert.equal(result.body.smil, "https://link.api.eu.theplatform.com/s/RJmEdr/test?format=SMIL&formats=M3U&tracking=true");
+  assert.equal(calls.length, 1);
+});
+
+test("reescribe variantes, pistas y parámetros de un token obtenido por el navegador", async () => {
+  const calls = [];
+  const result = await request({ url: root + "ctv.m3u8?a=1&b=2" }, async (url, opts) => {
+    calls.push([String(url), opts]);
+    return new Response('#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,URI="subs.m3u8?x=1"\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvideo.m3u8?x=2\n');
   });
   assert.equal(result.code, 200);
   assert.match(result.body, /#EXTM3U/);
   assert.ok(result.body.includes('/api/mediaset?url=' + encodeURIComponent(root + 'video.m3u8?x=2')));
   assert.ok(result.body.includes('URI="/api/mediaset?url=' + encodeURIComponent(root + 'subs.m3u8?x=1') + '"'));
-  assert.equal(calls[2][0], root + "ctv.m3u8?a=1&b=2");
-  assert.equal(calls[2][1].headers.referer, "https://www.mediasetinfinity.es/");
+  assert.equal(calls[0][0], root + "ctv.m3u8?a=1&b=2");
+  assert.equal(calls[0][1].headers.referer, "https://www.mediasetinfinity.es/");
   assert.equal(result.headers["cache-control"], "no-store");
 });
 
