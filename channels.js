@@ -19,8 +19,14 @@ const ATRES_NOTE = "Emisión directa de Atresmedia, sin los anuncios del reprodu
 // App: reproductor oficial integrado. Web: enlace externo, sin transportar vídeo.
 const MEDIASET_NOTE = "App: reproductor integrado de Mediaset Infinity. Web: abre el directo en otra pestaña.";
 function mediasetSources(id, slug = id) {
+  // Estos directos propios reproducen sin cuenta tras responder a sus cookies.
+  // Los demás accesos antiguos redirigen actualmente a Mediaset Infinity.
+  const external = {
+    telecinco: { externalUrl: "https://www.telecinco.es/endirecto/", externalLabel: "Telecinco.es" },
+    cuatro: { externalUrl: "https://www.cuatro.com/en-directo/", externalLabel: "Cuatro.com" },
+  };
   return [
-    { kind: "web", label: "Mediaset Infinity", url: `https://www.mediasetinfinity.es/directo/${slug}/`, externalOnWeb: true },
+    { kind: "web", label: "Mediaset Infinity", url: `https://www.mediasetinfinity.es/directo/${slug}/`, externalOnWeb: true, ...external[id] },
   ];
 }
 
@@ -59,7 +65,7 @@ window.CORE_CHANNELS = [
     name: "Telecinco",
     logo: "https://graph.facebook.com/tele5/picture?width=200&height=200",
     sources: mediasetSources("telecinco"),
-    web: "https://www.mediasetinfinity.es/directo/telecinco/",
+    web: "https://www.telecinco.es/endirecto/",
     epg: "Telecinco.TV",
     focus: "auto",
     note: MEDIASET_NOTE,
@@ -69,7 +75,7 @@ window.CORE_CHANNELS = [
     name: "Cuatro",
     logo: "https://graph.facebook.com/cuatro/picture?width=200&height=200",
     sources: mediasetSources("cuatro"),
-    web: "https://www.mediasetinfinity.es/directo/cuatro/",
+    web: "https://www.cuatro.com/en-directo/",
     epg: "Cuatro.TV",
     focus: "auto",
     note: MEDIASET_NOTE,

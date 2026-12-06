@@ -19,3 +19,18 @@ test('Mediaset conserva su reproductor oficial y abre fuera de la web sin pasare
     assert.equal(channel.focus, 'auto', id);
   }
 });
+
+test('Telecinco y Cuatro usan sus directos propios en web y conservan Infinity en la app', () => {
+  const context = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../channels.js'), 'utf8'), context);
+  for (const [id, url, label] of [
+    ['telecinco', 'https://www.telecinco.es/endirecto/', 'Telecinco.es'],
+    ['cuatro', 'https://www.cuatro.com/en-directo/', 'Cuatro.com'],
+  ]) {
+    const channel = context.window.CORE_CHANNELS.find(c => c.id === id);
+    assert.equal(channel.web, url);
+    assert.equal(channel.sources[0].externalUrl, url);
+    assert.equal(channel.sources[0].externalLabel, label);
+    assert.equal(channel.sources[0].url, `https://www.mediasetinfinity.es/directo/${id}/`);
+  }
+});

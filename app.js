@@ -31,7 +31,8 @@
   let channels = window.CORE_CHANNELS.map((c) => ({
     ...c,
     group: "principales",
-    sources: desktop ? c.sources : c.sources.filter((s) => !s.desktopOnly),
+    sources: desktop ? c.sources : c.sources.filter((s) => !s.desktopOnly).map((s) =>
+      s.externalUrl ? { ...s, url: s.externalUrl, label: s.externalLabel || s.label } : s),
   }));
   let regions = [];
   let favorites = load(LS.fav, [...window.DEFAULT_FAVORITES]);
@@ -518,7 +519,7 @@
       if (!desktop && s.externalOnWeb) {
         // Mediaset prohíbe expresamente incrustar su web en dominios externos.
         frame.hidden = true;
-        showOverlay(`<p>Para ver <b>${esc(c.name)}</b>, abre Mediaset Infinity en otra pestaña.</p>
+        showOverlay(`<p>Para ver <b>${esc(c.name)}</b>, abre ${esc(s.label)} en otra pestaña.</p>
           <p class="small">Este canal no permite reproducirse dentro de otras webs. En la app de escritorio puedes verlo aquí mismo.</p>
           <a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Abrir web oficial ↗</a>`);
         return;

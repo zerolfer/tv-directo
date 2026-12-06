@@ -59,6 +59,7 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 ### Mediaset: web y app
 
 - En la web, Telecinco, Cuatro, FDF, Divinity, Energy, Be Mad y Boing muestran un aviso y un botón para abrir el directo oficial en otra pestaña. No se carga un iframe que Mediaset bloquearía.
+- Telecinco enlaza a `https://www.telecinco.es/endirecto/` y Cuatro a `https://www.cuatro.com/en-directo/`: comprobados reproduciendo sin iniciar sesión tras responder al aviso de cookies. El resto mantiene Mediaset Infinity, ya que sus antiguos accesos redirigen allí y pueden pedir cuenta. Los destinos externos se configuran con `externalUrl`; la app conserva la fuente integrada en `url`.
 - En la app se conserva el reproductor oficial integrado y el enfoque automático del vídeo. El dispositivo descarga el vídeo directamente del proveedor.
 - No existe una pasarela de vídeo de Mediaset en Vercel. Se ha eliminado `/api/mediaset` para evitar que el visionado consuma las cuotas de transferencia de Hobby.
 - `npm run web` arranca el servidor Node local en `http://localhost:8765`; las otras funciones de programación y catálogo siguen disponibles.
