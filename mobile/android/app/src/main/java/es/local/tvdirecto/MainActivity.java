@@ -45,6 +45,7 @@ public class MainActivity extends BridgeActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 WebResourceResponse r = AceEngine.proxy(request);
+                if (r == null) r = WebProxy.proxy(request);
                 return r != null ? r : super.shouldInterceptRequest(view, request);
             }
         });

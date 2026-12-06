@@ -15,7 +15,9 @@
   // App de Android (Capacitor): se comporta como la web, pero sus páginas salen
   // de https://localhost, así que las funciones /api/… se piden a la web publicada.
   const android = !!window.Capacitor?.isNativePlatform?.();
-  const API = android ? window.WEB_ORIGIN : "";
+  // App de Android: lo de tv-directo.vercel.app va por la propia app
+  // (https://localhost/_web/..., ver WebProxy.java), sin depender de CORS
+  const API = android ? "/_web" : "";
   if (android) document.body.classList.add("android"); // márgenes de la barra de estado (styles.css)
   let guide = null; // guía de programación (ver loadGuide)
   const atresProg = {}; // id de atresplayer -> [inicio, fin, título]
@@ -260,7 +262,7 @@
       // reenvío (el de esta web o el de tv-directo.vercel.app). La app de
       // escritorio sí puede pedirla directamente.
       const web = location.protocol.startsWith("http");
-      const urls = android ? [window.TDT_LIST_PROXY_WEB]
+      const urls = android ? ["/_web/tdt/tv.json"]
         : web ? [window.TDT_LIST_PROXY, window.TDT_LIST_PROXY_WEB]
         : [window.TDT_LIST_URL, window.TDT_LIST_PROXY_WEB];
       let data;
