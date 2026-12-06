@@ -296,3 +296,6 @@ body.mini .player:hover .mini-bar { opacity: 1; }
 /* Candado de la sesión de edición: encima del final del título, sin ocupar sitio */
 .edit-lock { position: absolute; left: 100%; top: -6px; margin-left: -3px; font-size: 10px; opacity: .85; }
 .edit-lock[hidden] { display: none; }
+
+/* App de Android: la página llega hasta los bordes; dejamos sitio a las barras del sistema */
+body.android { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }

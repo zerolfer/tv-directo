@@ -12,6 +12,11 @@
   const moreBtn = $("#more-btn");
   const sourcesEl = $("#sources");
   const desktop = !!window.tvApp?.isDesktop;
+  // App de Android (Capacitor): se comporta como la web, pero sus páginas salen
+  // de https://localhost, así que las funciones /api/… se piden a la web publicada.
+  const android = !!window.Capacitor?.isNativePlatform?.();
+  const API = android ? window.WEB_ORIGIN : "";
+  if (android) document.body.classList.add("android"); // márgenes de la barra de estado (styles.css)
   let guide = null; // guía de programación (ver loadGuide)
   const atresProg = {}; // id de atresplayer -> [inicio, fin, título]
   let netWait = null; // esperando a que vuelva internet (ver «Cortes de conexión»)
@@ -251,7 +256,7 @@
       // Fuentes en orden: TDTChannels, el reenvío de esta web (si es la web
       // publicada) o el de tv-directo.vercel.app (app de escritorio, localhost…)
       // y, si nada responde, la última lista buena que guardamos.
-      const urls = [window.TDT_LIST_URL, location.protocol.startsWith("http") ? window.TDT_LIST_PROXY : null, window.TDT_LIST_PROXY_WEB];
+      const urls = [window.TDT_LIST_URL, location.protocol.startsWith("http") && !android ? window.TDT_LIST_PROXY : null, window.TDT_LIST_PROXY_WEB];
       let data;
       const saved = localStorage.getItem("tdtList");
       try {
@@ -634,13 +639,13 @@
   }
 
   // ---------- Acestream ----------
-  // En la app, el motor libre Outpace (incluido) convierte el canal en HLS en
-  // este mismo PC. En la web no se puede: el navegador no deja conectar con
+  // En la app de escritorio y en la de Android, el motor libre Outpace (incluido)
+  // convierte el canal en HLS en el propio dispositivo. En la web no se puede: el navegador no deja conectar con
   // la red Acestream.
   const aceId = (u) => (String(u).match(/^(?:acestream:\/\/)?([0-9a-f]{40})$/i) || [])[1]?.toLowerCase() || null;
   const ACE_WAIT = `<p class="small">Conectando a la red Acestream… puede tardar hasta un minuto.</p>`;
   async function aceUrl(id) {
-    const r = await window.tvApp.ace();
+    const r = android ? await window.Capacitor.Plugins.Ace.start() : await window.tvApp.ace();
     if (!r?.base) throw new Error(r?.error || "El motor de Acestream no responde");
     const url = `${r.base}/streams/ace/${id}.m3u8`;
     // Primera petición nosotros: el motor tarda (busca usuarios) y, si el canal
@@ -652,8 +657,9 @@
     if (!res.ok) throw new Error(`El motor de Acestream no puede abrir el canal (error ${res.status}).`);
     return url;
   }
+  const aceOK = desktop || android; // la web no puede (ver arriba)
   async function playAce(c, s) {
-    if (!desktop) {
+    if (!aceOK) {
       showOverlay(`<p><b>${esc(c.name)}</b> es un canal de Acestream.</p>
         <p class="small">Solo se puede ver en la app de escritorio, que lleva su propio motor.</p>
         <a class="btn" href="${esc(window.DESKTOP_APP_URL)}" target="_blank" rel="noopener">Descargar la app ↗</a>`);
@@ -1408,7 +1414,7 @@
   async function checkLiveWeb(t) {
     if (t.type === "hls") return hlsLiveWeb(t.key);
     try {
-      const r = await fetch(`/api/live?type=${t.type}&key=${encodeURIComponent(t.key)}`);
+      const r = await fetch(`${API}/api/live?type=${t.type}&key=${encodeURIComponent(t.key)}`);
       if (!r.ok) return null;
       return (await r.json()).live ?? null;
     } catch { return null; }
@@ -1459,7 +1465,7 @@
   // Ver es libre; añadir, cambiar, ocultar o borrar pide la clave de edición,
   // que se recuerda en cada dispositivo. Sin conexión se usa la última copia.
   const CAT_API = localStorage.getItem("tvdirecto.apiCanales") ||
-    (desktop || !location.protocol.startsWith("http") ? window.CHANNELS_API : "/api/channels");
+    (desktop || android || !location.protocol.startsWith("http") ? window.CHANNELS_API : "/api/channels");
   let catalog = load(LS.catalog, { custom: [], edits: {}, hidden: [] });
   let editKey = localStorage.getItem(LS.key) || "";
   const derived = new Map(); // id -> { sig, obj }: mismo objeto mientras no cambie (conserva «en directo»…)
@@ -1761,7 +1767,7 @@
     const url = formUrl();
     edError.textContent = "";
     if (!linkOk(edType, url)) { edError.textContent = LINK_ERR[edType] || "El enlace tiene que empezar por http:// o https://"; edUrl.focus(); return; }
-    if (edType === "acestream" && !desktop) { status("✗ Los canales de Acestream solo se pueden probar y ver en la app de escritorio.", "bad"); return; }
+    if (edType === "acestream" && !aceOK) { status("✗ Los canales de Acestream solo se pueden probar y ver en la app de escritorio.", "bad"); return; }
     stopPreview();
     edConfirm.hidden = true;
     edPreview.innerHTML = `<span class="pv-live">● EN DIRECTO</span>`;
@@ -1951,7 +1957,7 @@
   // ---------- Franja «instala la app» (solo versión web) ----------
   // Se cierra con la × y no vuelve a salir en ese navegador.
   const banner = $("#app-banner");
-  if (!desktop && !localStorage.getItem(LS.banner)) {
+  if (!desktop && !android && !localStorage.getItem(LS.banner)) {
     $("#app-banner-cta").href = window.DESKTOP_APP_URL;
     banner.hidden = false;
     $("#app-banner-close").addEventListener("click", () => {
@@ -1994,7 +2000,7 @@
   }
   async function loadGuide() {
     try {
-      const g = desktop ? await window.tvApp.epg?.() : await fetch("/api/epg").then((r) => (r.ok ? r.json() : null));
+      const g = desktop ? await window.tvApp.epg?.() : await fetch(`${API}/api/epg`).then((r) => (r.ok ? r.json() : null));
       if (!g?.ch) return;
       guide = g;
       guideKey = "";

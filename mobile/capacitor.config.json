@@ -1,0 +1,8 @@
+{
+  "appId": "es.local.tvdirecto",
+  "appName": "TV en Directo",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true
+  }
+}

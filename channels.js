@@ -163,6 +163,8 @@ window.TDT_LIST_PROXY_WEB = "https://tv-directo.vercel.app/tdt/tv.json";
 // Canales añadidos y editados, comunes a todas las copias (api/channels.js).
 // La web publicada usa su propia /api/channels; la app de escritorio, esta.
 window.CHANNELS_API = "https://tv-directo.vercel.app/api/channels";
+// Web publicada: la app de Android le pide sus funciones (/api/epg, /api/live…)
+window.WEB_ORIGIN = "https://tv-directo.vercel.app";
 
 // Identificación de la app ante YouTube (sin ella, sus vídeos incrustados dan "Error 153")
 window.YT_REFERRER = "https://es.local.tvdirecto/";

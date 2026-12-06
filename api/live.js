@@ -3,6 +3,7 @@
 const { check } = require("../lib/live-check");
 
 module.exports = async (req, res) => {
+  res.setHeader("access-control-allow-origin", "*"); // la app de Android la pide desde https://localhost
   const { type, key } = req.query || {};
   if (!["twitch", "yt"].includes(type) || !key || String(key).length > 200) {
     return res.status(400).json({ error: "parámetros" });

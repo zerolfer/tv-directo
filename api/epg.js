@@ -3,6 +3,7 @@
 const { slim } = require("../lib/epg");
 
 module.exports = async (req, res) => {
+  res.setHeader("access-control-allow-origin", "*"); // la app de Android la pide desde https://localhost
   try {
     const data = await slim();
     res.setHeader("cache-control", "public, max-age=0, s-maxage=1800, stale-while-revalidate=7200");

@@ -8,7 +8,8 @@
     "start": "electron .",
     "web": "node scripts/web.js",
     "predist": "node scripts/fetch-outpace.js",
-    "dist": "electron-builder --win nsis --publish never"
+    "dist": "electron-builder --win nsis --publish never",
+    "android": "node scripts/android.js"
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
