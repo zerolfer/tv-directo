@@ -89,6 +89,15 @@ Bajo el vídeo, el botón ⋮ abre «Editar canal» y «Eliminar» (canales aña
 
 Los cambios son comunes a todas las copias (app, web y móvil): se guardan en Upstash Redis, conectada al proyecto de Vercel, a través de `api/channels.js` (`CHANNELS_API` en `channels.js` para la app de escritorio). Ver es libre; para cambiar algo hace falta la clave de edición (variable `EDIT_KEY` de Vercel), que la app pide la primera vez y recuerda en cada dispositivo. Sin conexión se usa la última copia guardada. En local (`npm run web`), sin base de datos, se guarda en un archivo temporal y la clave es `local`.
 
+## Acestream
+
+Los canales añadidos pueden ser de Acestream (`acestream://` + 40 caracteres, o solo el identificador). Solo se ven en la app de escritorio: lleva dentro [Outpace](https://github.com/outpace-stream/outpace-engine), un motor de Acestream libre (AGPL-3.0-or-later) escrito en Rust, que no usa nada del programa oficial. Su licencia y su README van en la carpeta `resources/outpace` de la instalación.
+
+- `scripts/fetch-outpace.js` lo descarga antes de `npm run dist` (versión y huella SHA-256 fijas) en `engines/outpace/`, que no se sube al repositorio.
+- `electron/acestream.js` lo arranca al poner el primer canal de Acestream, en `127.0.0.1` y un puerto libre (no choca con un Ace Stream oficial), en modo solo descarga (no comparte con otros ni acepta conexiones entrantes), y lo cierra al salir. Como el motor no manda cabeceras CORS, Electron se las añade a lo que sale de su puerto.
+- La app pide `…/streams/ace/<id>.m3u8`: si el canal no existe, el motor contesta 404 en unos segundos y se avisa; si existe, se reproduce con hls.js con más paciencia (arrancar suele tardar 20-60 s).
+- En la web no se puede (el navegador no deja conectar con la red Acestream): esos canales muestran un aviso con el enlace a la app.
+
 ## Enviar a la tele (Chromecast)
 
 Botón «Tele» (sale si hay un Chromecast o Google TV en la red y el canal va con el reproductor propio). La tele abre el enlace del directo ella misma y el PC o el móvil se queda de mando: ▲ ▼ y la lista cambian el canal de la tele, 🔊 la silencia y «Dejar de enviar» lo devuelve. Twitch, YouTube y las webs oficiales no se pueden enviar (no dan un enlace que la tele pueda abrir).

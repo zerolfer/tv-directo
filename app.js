@@ -352,6 +352,7 @@
     else s.push((window.GROUPS.find((g) => g.id === c.group) || {}).label || "");
     const kinds = new Set(c.sources.map((x) => x.label));
     if (kinds.has("Twitch")) s.push("Twitch");
+    else if (c.sources[0]?.ace) s.push("Acestream");
     else if (c.sources[0]?.kind === "web") s.push("web oficial");
     else if (c.sources[0]?.label === "YouTube") s.push("YouTube");
     if (c.eventual && c.live === undefined) s.push("solo a ratos");
@@ -451,7 +452,7 @@
     $("#now-name").textContent = current.name;
     updateTitle();
     // «Tele»: con un Chromecast al alcance y un canal de nuestro reproductor
-    $("#cast-btn").hidden = !casting && !(castDevices().length && current.sources.some((x) => x.kind === "hls"));
+    $("#cast-btn").hidden = !casting && !(castDevices().length && current.sources.some((x) => x.kind === "hls" && !x.ace)); // Acestream: el motor está en este PC, la tele no llega
     $("#cast-btn").classList.toggle("on", !!casting);
     // En la web, «Flotante» solo con nuestro reproductor (imagen en imagen)
     $("#mini-btn").hidden = !desktop && (!pipOK || currentSource()?.kind !== "hls");
@@ -526,6 +527,7 @@
       video.hidden = false;
       video.muted = muted;
       if (s.atres) playAtres(c, s);
+      else if (s.ace) playAce(c, s);
       else playHls(c, s.url);
     } else {
       video.hidden = true;
@@ -631,11 +633,48 @@
     });
   }
 
-  function playHls(c, url, { onFatal } = {}) {
-    showOverlay(`<div class="spinner"></div>`);
+  // ---------- Acestream ----------
+  // En la app, el motor libre Outpace (incluido) convierte el canal en HLS en
+  // este mismo PC. En la web no se puede: el navegador no deja conectar con
+  // la red Acestream.
+  const aceId = (u) => (String(u).match(/^(?:acestream:\/\/)?([0-9a-f]{40})$/i) || [])[1]?.toLowerCase() || null;
+  const ACE_WAIT = `<p class="small">Conectando a la red Acestream… puede tardar hasta un minuto.</p>`;
+  async function aceUrl(id) {
+    const r = await window.tvApp.ace();
+    if (!r?.base) throw new Error(r?.error || "El motor de Acestream no responde");
+    const url = `${r.base}/streams/ace/${id}.m3u8`;
+    // Primera petición nosotros: el motor tarda (busca usuarios) y, si el canal
+    // no existe, contesta 404 al momento; así lo decimos en vez de esperar.
+    let res;
+    try { res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(90000) }); }
+    catch { throw new Error("La red Acestream no responde tras 90 s. Puede que el canal no esté emitiendo."); }
+    if (res.status === 404) throw new Error("Acestream no encuentra ese canal: puede que no exista o que no esté emitiendo ahora.");
+    if (!res.ok) throw new Error(`El motor de Acestream no puede abrir el canal (error ${res.status}).`);
+    return url;
+  }
+  async function playAce(c, s) {
+    if (!desktop) {
+      showOverlay(`<p><b>${esc(c.name)}</b> es un canal de Acestream.</p>
+        <p class="small">Solo se puede ver en la app de escritorio, que lleva su propio motor.</p>
+        <a class="btn" href="${esc(window.DESKTOP_APP_URL)}" target="_blank" rel="noopener">Descargar la app ↗</a>`);
+      return;
+    }
+    showOverlay(`<div class="spinner"></div>${ACE_WAIT}`);
+    let url;
+    try { url = await aceUrl(s.ace); }
+    catch (e) { if (current === c) showOverlay(`<p>${esc(e.message)}</p>`); return; }
+    if (current !== c || currentSource() !== s) return;
+    playHls(c, url, { slow: true, wait: ACE_WAIT });
+  }
+
+  // Acestream tarda en arrancar (busca usuarios y llena el búfer): más paciencia
+  const HLS_SLOW = { manifestLoadingTimeOut: 90000, manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay: 3000, levelLoadingTimeOut: 30000, fragLoadingTimeOut: 60000 };
+
+  function playHls(c, url, { onFatal, slow = false, wait = "" } = {}) {
+    showOverlay(`<div class="spinner"></div>${wait}`);
     if (window.Hls && Hls.isSupported()) {
       let parsed = false;
-      hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3 });
+      hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3, ...(slow ? HLS_SLOW : {}) });
       hls.loadSource(url);
       hls.attachMedia(video);
       // Sin subtítulos (las emisiones de Atresmedia los marcan por defecto)
@@ -1430,6 +1469,7 @@
   function sourcesFor(type, url) {
     if (type === "hls") return [{ kind: "hls", label: "Directo", url }];
     if (type === "web") return [{ kind: "web", label: "Web", url }];
+    if (type === "acestream") return [{ kind: "hls", label: "Acestream", ace: aceId(url) }];
     if (/twitch\.tv/.test(url)) {
       const u = twitchEmbed(url);
       if (u) return [{ kind: "embed", label: "Twitch", url: u, twitch: new URL(u).searchParams.get("channel") }];
@@ -1446,6 +1486,7 @@
     if (c.custom) return { type: c.custom.type, url: c.custom.url };
     const s = c.sources[0];
     if (!s) return { type: "hls", url: "" };
+    if (s.ace) return { type: "acestream", url: `acestream://${s.ace}` };
     if (s.kind === "hls") return { type: "hls", url: s.url || "" }; // Antena 3/La Sexta: enlace que caduca, no se enseña
     if (s.yt) return { type: "embed", url: s.yt };
     if (s.twitch) return { type: "embed", url: `https://www.twitch.tv/${s.twitch}` };
@@ -1640,7 +1681,9 @@
   let tested = null; // "tipo url" que ha superado la prueba
   let pv = null; // vista previa en marcha
 
-  const URL_HINT = { hls: "https://…/playlist.m3u8", web: "https://www.ejemplo.es/directo", embed: "https://www.youtube.com/watch?v=… o https://www.twitch.tv/…" };
+  const URL_HINT = { hls: "https://…/playlist.m3u8", web: "https://www.ejemplo.es/directo", embed: "https://www.youtube.com/watch?v=… o https://www.twitch.tv/…", acestream: "acestream://… o el identificador de 40 caracteres" };
+  const linkOk = (t, u) => (t === "acestream" ? !!aceId(u) : /^https?:\/\/\S+$/i.test(u));
+  const LINK_ERR = { acestream: "Pega un enlace acestream:// o su identificador de 40 caracteres (0-9, a-f)" };
   function setType(t) {
     edType = t;
     ed.querySelectorAll("[data-type]").forEach((b) => b.classList.toggle("on", b.dataset.type === t));
@@ -1648,8 +1691,9 @@
     refreshSave();
   }
 
-  const linkKey = () => `${edType} ${edUrl.value.trim()}`;
-  const linkChanged = () => !edOrig || (edUrl.value.trim() && (edType !== edOrig.type || edUrl.value.trim() !== edOrig.url));
+  const formUrl = () => { const u = edUrl.value.trim(); return edType === "acestream" && aceId(u) ? `acestream://${aceId(u)}` : u; };
+  const linkKey = () => `${edType} ${formUrl()}`;
+  const linkChanged = () => !edOrig || (edUrl.value.trim() && (edType !== edOrig.type || formUrl() !== edOrig.url));
   function refreshSave() {
     const need = linkChanged();
     edSave.disabled = need && tested !== linkKey();
@@ -1714,9 +1758,10 @@
   }
 
   function startPreview() {
-    const url = edUrl.value.trim();
+    const url = formUrl();
     edError.textContent = "";
-    if (!/^https?:\/\/\S+$/i.test(url)) { edError.textContent = "El enlace tiene que empezar por http:// o https://"; edUrl.focus(); return; }
+    if (!linkOk(edType, url)) { edError.textContent = LINK_ERR[edType] || "El enlace tiene que empezar por http:// o https://"; edUrl.focus(); return; }
+    if (edType === "acestream" && !desktop) { status("✗ Los canales de Acestream solo se pueden probar y ver en la app de escritorio.", "bad"); return; }
     stopPreview();
     edConfirm.hidden = true;
     edPreview.innerHTML = `<span class="pv-live">● EN DIRECTO</span>`;
@@ -1725,6 +1770,26 @@
     status("Conectando…");
 
     if (src.kind === "hls") {
+      if (src.ace) return previewAce(src.ace);
+      previewHls(src.url, 25000);
+      return;
+    }
+    previewPage(src);
+  }
+
+  async function previewAce(id) {
+    const mine = pv;
+    status("Buscando el canal en la red Acestream (suele tardar 20-60 s)…");
+    let url;
+    try { url = await aceUrl(id); }
+    catch (e) { if (pv === mine) testFail(e.message); return; }
+    if (pv !== mine) return;
+    previewHls(url, 60000, "Recibiendo la emisión…");
+  }
+
+  function previewHls(url, limit, waiting = "") {
+    if (waiting) status(waiting);
+    {
       const v = document.createElement("video");
       Object.assign(v, { muted: true, autoplay: true, playsInline: true, controls: true });
       pv.el = v;
@@ -1735,7 +1800,7 @@
         if (v.videoWidth && v.currentTime - t0 > 1) testOk(`Recibiendo vídeo · ${v.videoWidth}×${v.videoHeight}`);
       });
       if (window.Hls && Hls.isSupported()) {
-        const h = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3 });
+        const h = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3, ...(limit > 30000 ? HLS_SLOW : {}) });
         pv.hls = h;
         h.loadSource(url);
         h.attachMedia(v);
@@ -1750,10 +1815,11 @@
         v.src = url;
         v.onerror = () => testFail("No se puede reproducir este enlace.");
       }
-      pv.timer = setTimeout(() => testFail("No llega imagen tras 25 s. Puede que no esté emitiendo."), 25000);
-      return;
+      pv.timer = setTimeout(() => testFail(`No llega imagen tras ${Math.round(limit / 1000)} s. Puede que no esté emitiendo.`), limit);
     }
+  }
 
+  function previewPage(src) {
     // Web, YouTube, Twitch: se carga la página. En la app miramos si hay un
     // vídeo reproduciéndose; si no se puede saber, confirmas tú lo que ves.
     let el;
@@ -1814,7 +1880,7 @@
     e.preventDefault();
     edError.textContent = "";
     const name = edName.value.trim();
-    const url = edUrl.value.trim();
+    const url = formUrl();
     const logo = edLogo.value.trim();
     if (!name) { edError.textContent = "Escribe el nombre"; return edName.focus(); }
     if (logo && !/^https?:\/\/\S+$/i.test(logo)) { edError.textContent = "El logo tiene que ser un enlace http:// o https://"; return edLogo.focus(); }

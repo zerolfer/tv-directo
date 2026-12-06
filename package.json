@@ -1,12 +1,13 @@
 {
   "name": "tv-directo",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "TV en directo de España con bloqueador integrado",
   "main": "electron/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "web": "node scripts/web.js",
+    "predist": "node scripts/fetch-outpace.js",
     "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
@@ -39,6 +40,9 @@
       "assets/**/*",
       "vendor/**/*",
       "!electron/smoke.js"
+    ],
+    "extraResources": [
+      { "from": "engines/outpace", "to": "outpace" }
     ],
     "win": {
       "target": "nsis",

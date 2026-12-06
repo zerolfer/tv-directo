@@ -214,6 +214,14 @@ app.whenReady().then(() => {
 
 // Guía de programación (qué echan ahora), recortada a las próximas horas
 const epg = require("../lib/epg");
+// Acestream: dirección del motor Outpace incluido (ver acestream.js)
+const acestream = require("./acestream");
+ipcMain.handle("ace:base", async () => {
+  try { return { base: await acestream.base() }; } catch (e) { return { error: e.message }; }
+});
+app.on("will-quit", () => acestream.stop());
+app.whenReady().then(() => acestream.allowFrom(session.defaultSession));
+
 ipcMain.handle("epg:get", () => epg.slim().catch(() => null));
 
 app.on("web-contents-created", (_e, contents) => {

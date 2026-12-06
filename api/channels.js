@@ -5,7 +5,8 @@
 //   { custom: [canal…], edits: { id: cambios }, hidden: [id…], updated }
 // Canal añadido: { id, name, logo, group, type, url }
 // Cambios a un canal de serie: { name?, logo?, type?, url? }
-// `type`: "hls" (enlace .m3u8), "web" (página web) o "embed" (YouTube, Twitch…).
+// `type`: "hls" (enlace .m3u8), "web" (página web), "embed" (YouTube, Twitch…)
+// o "acestream" (url = acestream://<40 hex>; solo se reproduce en la app).
 //
 // GET  -> el catálogo (cualquiera).
 // POST -> { action, … } con la cabecera x-edit-key = EDIT_KEY (variable de Vercel):
@@ -21,7 +22,8 @@
 // archivo temporal para poder probar en local.
 const crypto = require("node:crypto");
 const KEY = "tvdirecto:catalog";
-const TYPES = ["hls", "web", "embed"];
+const TYPES = ["hls", "web", "embed", "acestream"];
+const ACE = /^(?:acestream:\/\/)?([0-9a-f]{40})$/i;
 const EMPTY = () => ({ custom: [], edits: {}, hidden: [], updated: 0 });
 
 function redisConf() {
@@ -70,14 +72,24 @@ function httpUrl(v) {
 }
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/;
 
+function linkFor(type, v) {
+  if (type === "acestream") {
+    const m = str(v, 200).match(ACE);
+    if (!m) throw new Error("Enlace de Acestream no válido");
+    return `acestream://${m[1].toLowerCase()}`;
+  }
+  const url = httpUrl(v);
+  if (!url) throw new Error("El enlace tiene que empezar por http:// o https://");
+  return url;
+}
+
 function cleanChannel(ch) {
   if (!ch || typeof ch !== "object") throw new Error("Falta el canal");
   const name = str(ch.name, 80);
   if (!name) throw new Error("Escribe el nombre");
-  const url = httpUrl(ch.url);
-  if (!url) throw new Error("El enlace tiene que empezar por http:// o https://");
   const type = TYPES.includes(ch.type) ? ch.type : null;
   if (!type) throw new Error("Tipo de enlace no válido");
+  const url = linkFor(type, ch.url);
   const logo = httpUrl(ch.logo);
   if (logo === null) throw new Error("El logo tiene que ser un enlace http:// o https://");
   const id = str(ch.id, 90);
@@ -95,10 +107,9 @@ function cleanChanges(ch) {
     out.logo = l;
   }
   if (ch.url !== undefined || ch.type !== undefined) {
-    out.url = httpUrl(ch.url);
-    if (!out.url) throw new Error("El enlace tiene que empezar por http:// o https://");
     out.type = TYPES.includes(ch.type) ? ch.type : null;
     if (!out.type) throw new Error("Tipo de enlace no válido");
+    out.url = linkFor(out.type, ch.url);
   }
   return out;
 }

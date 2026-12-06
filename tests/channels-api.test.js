@@ -53,6 +53,16 @@ test('añadir, editar, ocultar, mostrar, restaurar y borrar', async () => {
   assert.deepEqual(r.body.custom, []);
 });
 
+test('acepta Acestream y normaliza el enlace', async () => {
+  const id = 'ABCDEF0123456789abcdef0123456789ABCDEF01';
+  let r = await call('POST', { action: 'save', channel: { ...ch, id: 'u-ace-12345', type: 'acestream', url: id } }, 'secreta');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.custom.find((c) => c.id === 'u-ace-12345').url, `acestream://${id.toLowerCase()}`);
+  r = await call('POST', { action: 'save', channel: { ...ch, id: 'u-ace-12345', type: 'acestream', url: 'acestream://123' } }, 'secreta');
+  assert.equal(r.status, 400);
+  await call('POST', { action: 'delete', id: 'u-ace-12345' }, 'secreta');
+});
+
 test('rechaza datos no válidos', async () => {
   for (const bad of [{ ...ch, url: 'javascript:alert(1)' }, { ...ch, name: '' }, { ...ch, type: 'otro' }, { ...ch, id: 'la1' }, { ...ch, logo: 'ftp://x' }]) {
     assert.equal((await call('POST', { action: 'save', channel: bad }, 'secreta')).status, 400, JSON.stringify(bad));
