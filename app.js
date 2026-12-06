@@ -460,7 +460,7 @@
     // Selector de fuente cuando hay varias (p. ej. Twitch / YouTube)
     const labels = current.sources.map((s, i) => s.label + (current.sources.filter((x) => x.label === s.label).length > 1 ? ` ${i + 1}` : ""));
     sourcesEl.innerHTML =
-      current.sources.length > 1 || current.sources.some((s) => s.externalOnWeb)
+      current.sources.length > 1 || (!desktop && current.sources.some((s) => s.externalOnWeb))
         ? labels.map((l, i) => `<button class="src ${i === sourceIdx ? "on" : ""}" data-src="${i}">${esc(l)}</button>`).join("")
         : "";
   }

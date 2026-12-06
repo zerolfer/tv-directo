@@ -81,13 +81,14 @@ window.CORE_CHANNELS = [
     note: MEDIASET_NOTE,
   },
   ...[
-    ["fdf", "FDF", "FactoriadeFiccion.TV"],
-    ["divinity", "Divinity", "Divinity.TV"],
-    ["energy", "Energy", "Energy.TV"],
-    ["bemad", "Be Mad", "BeMad.TV"],
-    ["boing", "Boing", "Boing.TV"],
-  ].map(([id, name, epg, slug = id]) => ({
+    ["fdf", "FDF", "FDF.TV", "factoriadeficcion"],
+    ["divinity", "Divinity", "Divinity.TV", "divinityes"],
+    ["energy", "Energy", "Energy.TV", "E.EnergyTV"],
+    ["bemad", "Be Mad", "Bemad.TV", "BeMadTV"],
+    ["boing", "Boing", "Boing.TV", "boinges"],
+  ].map(([id, name, epg, fb, slug = id]) => ({
     id, name, epg,
+    logo: `https://graph.facebook.com/${fb}/picture?width=200&height=200`,
     sources: mediasetSources(id, slug),
     web: `https://www.mediasetinfinity.es/directo/${slug}/`,
     focus: "auto",
