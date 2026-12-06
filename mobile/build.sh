@@ -11,7 +11,7 @@ npx cap sync android
 # Va como «biblioteca» (liboutpace.so) porque Android solo deja ejecutar
 # programas que vienen dentro de la app.
 OUTPACE=1.5.1
-for abi in "arm64-v8a aarch64-linux-android aab07c887df4a6c80b118f99a198123803f80e3d981b8ff5fd4c1c99f94d7974"            "armeabi-v7a armv7-linux-androideabi 0eb7f85faf5325642f9f2112a62ff6e6949147486d3c6b833e68dc5382da8c81"; do
+for abi in "arm64-v8a aarch64-linux-android aab07c887df4a6c80b118f99a198123803f80e3d981b8ff5fd4c1c99f94d7974"            "armeabi-v7a armv7-linux-androideabi 0eb7f85faf5325642f9f2112a62ff6e6949147486d3c6b833e68dc5382da8c81"            "x86_64 x86_64-linux-android 3907144131772425625a84cfa5537e7c81f00663e790b73a0d7f5b5ffcf85a4e"; do
   set -- $abi
   dir=android/app/src/main/jniLibs/$1
   if [ "$(cat $dir/VERSION 2>/dev/null)" != "$OUTPACE" ]; then

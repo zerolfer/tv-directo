@@ -15,6 +15,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AcePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        // Depuración remota de la página solo en el emulador (npm run emulator), nunca en un móvil
+        if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.HARDWARE.startsWith("ranchu")) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         // Acestream: https://localhost/_ace/... va al motor Outpace (ver AceEngine)
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
             @Override

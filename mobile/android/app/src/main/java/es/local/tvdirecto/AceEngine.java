@@ -119,13 +119,11 @@ public final class AceEngine {
                     || k.equalsIgnoreCase("Connection") || k.equalsIgnoreCase("Keep-Alive")) continue;
                 headers.put(k, h.getValue().get(0));
             }
-            // Listas HLS: si apuntan al motor con su dirección (http://127.0.0.1:puerto),
-            // se cambian por la del puente, que es la única que la página puede pedir
+            // Listas HLS: el motor nombra los trozos desde la raíz (/streams/ace/...)
+            // o con su dirección (http://127.0.0.1:puerto/...). Desde la página eso
+            // no llega al motor: se pasan por el puente (https://localhost/_ace/...)
             if (mime.contains("mpegurl") && code < 400) {
-                String m3u = new String(readAll(body), StandardCharsets.UTF_8)
-                    .replace("http://127.0.0.1:" + port, "https://localhost" + PREFIX)
-                    .replace("http://localhost:" + port, "https://localhost" + PREFIX);
-                body = new ByteArrayInputStream(m3u.getBytes(StandardCharsets.UTF_8));
+                body = new ByteArrayInputStream(rewrite(new String(readAll(body), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8));
             }
             headers.put("Access-Control-Allow-Origin", "*");
             headers.put("X-TV-Ace", "1");
@@ -136,6 +134,18 @@ public final class AceEngine {
             Log.w(TAG, "proxy", e);
             return error(502, "motor no disponible: " + e + logTail());
         }
+    }
+
+    static String rewrite(String m3u) {
+        String bridge = "https://localhost" + PREFIX;
+        StringBuilder out = new StringBuilder();
+        for (String line : m3u.split("\n", -1)) {
+            line = line.replace("http://127.0.0.1:" + port, bridge).replace("http://localhost:" + port, bridge);
+            if (line.startsWith("/")) line = PREFIX + line;               // trozo o lista desde la raíz
+            else if (line.startsWith("#")) line = line.replace("URI=\"/", "URI=\"" + PREFIX + "/");
+            out.append(line).append('\n');
+        }
+        return out.substring(0, out.length() - 1);
     }
 
     private static byte[] readAll(InputStream in) throws java.io.IOException {
