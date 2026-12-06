@@ -52,4 +52,6 @@ cd android
 ./gradlew --no-daemon -q assembleRelease
 mkdir -p /work/dist
 cp app/build/outputs/apk/release/app-release.apk "/work/dist/TV-en-Directo-${APP_VERSION}.apk"
+# Con nombre fijo para la release: la web enlaza a releases/latest/download/TV-en-Directo.apk
+cp app/build/outputs/apk/release/app-release.apk /work/dist/TV-en-Directo.apk
 echo "APK: dist/TV-en-Directo-${APP_VERSION}.apk"

@@ -172,3 +172,5 @@ window.YT_REFERRER = "https://es.local.tvdirecto/";
 // Descarga de la app de escritorio (franja de la versión web). Ojo: el
 // repositorio es privado, así que este enlace solo funciona con sesión en GitHub.
 window.DESKTOP_APP_URL = "https://github.com/zerolfer/tv-directo/releases/latest";
+// Nombre fijo en cada versión publicada (ver mobile/build.sh)
+window.ANDROID_APP_URL = "https://github.com/zerolfer/tv-directo/releases/latest/download/TV-en-Directo.apk";

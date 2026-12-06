@@ -28,6 +28,7 @@
     region: "tvdirecto.comunidad",
     open: "tvdirecto.gruposAbiertos",
     banner: "tvdirecto.bannerAppCerrado",
+    apkBanner: "tvdirecto.bannerApkCerrado",
     catalog: "tvdirecto.catalogo",
     key: "tvdirecto.claveEdicion",
   };
@@ -658,11 +659,12 @@
     return url;
   }
   const aceOK = desktop || android; // la web no puede (ver arriba)
+  const androidWeb = !desktop && !android && /Android/i.test(navigator.userAgent);
   async function playAce(c, s) {
     if (!aceOK) {
       showOverlay(`<p><b>${esc(c.name)}</b> es un canal de Acestream.</p>
-        <p class="small">Solo se puede ver en la app de escritorio, que lleva su propio motor.</p>
-        <a class="btn" href="${esc(window.DESKTOP_APP_URL)}" target="_blank" rel="noopener">Descargar la app ↗</a>`);
+        <p class="small">Solo se puede ver en la app ${androidWeb ? "de Android" : "de escritorio"}, que lleva su propio motor.</p>
+        <a class="btn" href="${esc(androidWeb ? window.ANDROID_APP_URL : window.DESKTOP_APP_URL)}"${androidWeb ? "" : ' target="_blank" rel="noopener"'}>Descargar la app${androidWeb ? "" : " ↗"}</a>`);
       return;
     }
     showOverlay(`<div class="spinner"></div>${ACE_WAIT}`);
@@ -1957,12 +1959,23 @@
   // ---------- Franja «instala la app» (solo versión web) ----------
   // Se cierra con la × y no vuelve a salir en ese navegador.
   const banner = $("#app-banner");
-  if (!desktop && !android && !localStorage.getItem(LS.banner)) {
+  if (!desktop && !android && !androidWeb && !localStorage.getItem(LS.banner)) {
     $("#app-banner-cta").href = window.DESKTOP_APP_URL;
     banner.hidden = false;
     $("#app-banner-close").addEventListener("click", () => {
       banner.hidden = true;
       localStorage.setItem(LS.banner, "1");
+    });
+  }
+
+  // En el navegador de un Android, la app de Android (APK de la última versión)
+  const apkBanner = $("#apk-banner");
+  if (androidWeb && !localStorage.getItem(LS.apkBanner)) {
+    $("#apk-banner-cta").href = window.ANDROID_APP_URL;
+    apkBanner.hidden = false;
+    $("#apk-banner-close").addEventListener("click", () => {
+      apkBanner.hidden = true;
+      localStorage.setItem(LS.apkBanner, "1");
     });
   }
 

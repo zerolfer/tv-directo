@@ -184,6 +184,20 @@ body.reordering, body.reordering * { cursor: grabbing !important; }
 /* En el móvil no tiene sentido ofrecer el instalador de Windows */
 @media (max-width: 800px), (pointer: coarse) { .app-banner { display: none !important; } }
 
+/* Lo mismo para la app de Android, solo en el navegador de un Android: texto
+   a todo lo ancho y botón grande debajo, pensado para pantallas de móvil */
+.apk-banner { background: var(--panel-2); border: 1px solid #3a2a30; border-radius: 12px; padding: 12px; font-size: 14px; }
+.apk-banner[hidden] { display: none; }
+.apk-banner-top { display: flex; align-items: flex-start; gap: 10px; }
+.apk-banner-ico { width: 26px; height: 26px; flex-shrink: 0; }
+.apk-banner-text { flex: 1; min-width: 0; line-height: 1.35; }
+.apk-banner-text b { display: block; font-weight: 600; }
+.apk-banner-text span { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.apk-banner-cta { display: block; margin-top: 10px; padding: 11px; border-radius: 9px; background: var(--accent); color: #fff; font-weight: 600; text-align: center; text-decoration: none; }
+.apk-banner-cta:active { filter: brightness(1.1); }
+.apk-banner-note { margin: 7px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
+.stage:fullscreen .apk-banner { display: none; }
+
 /* Móvil (opción A): controles siempre en una fila; ficha del canal a lo ancho
    y sus botones debajo, cada uno en media fila; sin la línea de atajos */
 @media (max-width: 800px) {
