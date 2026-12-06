@@ -466,7 +466,7 @@
     $("#cast-btn").hidden = !casting && !(castDevices().length && current.sources.some((x) => x.kind === "hls" && !x.ace)); // Acestream: el motor está en este PC, la tele no llega
     $("#cast-btn").classList.toggle("on", !!casting);
     // En la web, «Flotante» solo con nuestro reproductor (imagen en imagen)
-    $("#mini-btn").hidden = !desktop && (!pipOK || currentSource()?.kind !== "hls");
+    $("#mini-btn").hidden = !desktop && !android && (!pipOK || currentSource()?.kind !== "hls");
     const p = current.live !== false && program(current);
     if (p) {
       const hhmm = (t) => new Date(t * 1000).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
@@ -1214,7 +1214,8 @@
   // Web: imagen en imagen del navegador, solo con nuestro reproductor.
   let mini = false;
   const baseTitle = document.title;
-  const pipOK = !!(document.pictureInPictureEnabled || video.webkitSupportsPresentationMode?.("picture-in-picture"));
+  // Android: la ventana flotante es del sistema (toda la app encoge; ver TvPlugin)
+  const pipOK = android || !!(document.pictureInPictureEnabled || video.webkitSupportsPresentationMode?.("picture-in-picture"));
   async function toggleMini() {
     if (desktop) {
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
@@ -1224,6 +1225,7 @@
       updateTitle();
       return;
     }
+    if (android) return window.Capacitor.Plugins.Tv.pip().catch(() => {});
     try {
       if (document.pictureInPictureElement) return await document.exitPictureInPicture();
       if (video.hidden) return;
@@ -1232,6 +1234,19 @@
     } catch (e) { console.warn("imagen en imagen", e.message); }
   }
   $("#mini-exit").addEventListener("click", () => mini && toggleMini());
+  if (android) {
+    // En flotante solo se ve el reproductor
+    window.addEventListener("tvpip", (e) => document.body.classList.toggle("pip", !!e.on));
+    // Con un canal en marcha, salir a inicio deja el vídeo en una ventana flotante
+    const frame = $("#frame");
+    let was = null;
+    const tell = () => {
+      const on = (!video.hidden && !video.paused) || !frame.hidden;
+      if (on !== was) { was = on; window.Capacitor.Plugins.Tv.playing({ on }).catch(() => {}); }
+    };
+    for (const ev of ["playing", "pause", "emptied", "ended"]) video.addEventListener(ev, tell);
+    setInterval(tell, 3000);
+  }
   $("#mini-close").addEventListener("click", () => window.tvApp?.closeWindow?.());
   // Nombre del canal (y programa) en la franja de la ventana flotante
   function updateTitle() {

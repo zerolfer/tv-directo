@@ -244,6 +244,12 @@ body.desktop .player { max-height: calc(100vh - 184px); }
 
 /* Ventana flotante (app de escritorio): la ventana se queda en solo el vídeo */
 .mini-bar { display: none; }
+/* App de Android en ventana flotante (imagen en imagen): solo el vídeo */
+body.pip .sidebar, body.pip .controls, body.pip .now, body.pip .hint, body.pip .app-banner, body.pip .apk-banner { display: none !important; }
+body.pip .app { display: block; height: 100vh; }
+body.pip .stage { padding: 0 !important; height: 100vh; overflow: hidden; }
+body.pip .player { height: 100vh; max-height: none; aspect-ratio: auto; border-radius: 0; }
+body.pip { padding: 0 !important; }
 body.mini .titlebar { display: none; }
 body.mini .app { display: block; height: 100vh; }
 body.mini .sidebar, body.mini .controls, body.mini .now, body.mini .hint, body.mini .app-banner { display: none !important; }
