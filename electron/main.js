@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, shell, Notification, screen } = require("electron");
+const { app, BrowserWindow, session, ipcMain, shell, Notification, screen, webContents } = require("electron");
 const path = require("path");
 const { Shield } = require("./shield");
 const adWatch = require("./adwatch");
@@ -45,6 +45,7 @@ async function createWindow() {
   });
 
   shield.onChange((s) => win && !win.isDestroyed() && win.webContents.send("shield:state", s));
+  win.webContents.on("dom-ready", () => injectDrag(win.webContents, true)); // mover la flotante arrastrando el vídeo
   // Icono de maximizar / restaurar de la barra de título propia
   win.on("maximize", () => win.webContents.send("win:max", true));
   win.on("unmaximize", () => win.webContents.send("win:max", false));
@@ -113,7 +114,10 @@ ipcMain.handle("mini:set", (_e, on) => {
       win.setPosition(wa.x + wa.width - w - 24, wa.y + wa.height - h - 24);
     }
     win.setAlwaysOnTop(true, "floating");
+    setMiniFlag(true);
   } else if (!on && normal) {
+    drag = null;
+    setMiniFlag(false);
     miniBounds = win.getBounds();
     win.setAlwaysOnTop(false);
     win.setAspectRatio(0); // libre otra vez
@@ -124,6 +128,69 @@ ipcMain.handle("mini:set", (_e, on) => {
   }
   return on;
 });
+
+// Arrastrar la ventana flotante desde cualquier punto del vídeo, sin tapar sus
+// controles (no hay ninguna capa encima). Un script en la página (y en las webs
+// oficiales) vigila el ratón: un clic normal le llega al vídeo; solo si se pulsa
+// y se mueve unos píxeles, avisa aquí y la ventana sigue al ratón, y ese clic no
+// le llega al vídeo (no lo pausa). La franja de abajo (barra de progreso,
+// volumen) queda libre. No usamos zonas de arrastre de Windows: esconden el
+// ratón a la página (la franja de arriba desaparecía al pasar por encima).
+const DRAG_SCRIPT = `(() => {
+  if (window.__tvDragOn) return;
+  window.__tvDragOn = true;
+  const MIN = 6, CONTROLS_H = 50;
+  const report = REPORT;
+  const eat = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };
+  let p = null;
+  const end = () => {
+    if (p && p.moving) { report("end", 0, 0); setTimeout(() => removeEventListener("click", eat, true), 300); }
+    p = null;
+  };
+  addEventListener("pointerdown", (e) => {
+    p = null;
+    if (!window.__tvMini || e.button !== 0 || e.clientY > innerHeight - CONTROLS_H) return;
+    if (e.target.closest && e.target.closest("button, a, input, select, textarea")) return;
+    p = { x: e.screenX, y: e.screenY, moving: false, id: e.pointerId, el: e.target };
+  }, true);
+  addEventListener("pointermove", (e) => {
+    if (!p) return;
+    if (!(e.buttons & 1)) return end();
+    if (!p.moving) {
+      if (Math.hypot(e.screenX - p.x, e.screenY - p.y) < MIN) return;
+      p.moving = true;
+      try { p.el.setPointerCapture(p.id); } catch {}
+      addEventListener("click", eat, true);
+      report("start", p.x, p.y);
+    }
+    report("move", e.screenX, e.screenY);
+  }, true);
+  addEventListener("pointerup", end, true);
+  addEventListener("pointercancel", end, true);
+})();`;
+let drag = null;
+function onDrag(t, x, y) {
+  if (!normal || !win || win.isDestroyed()) return (drag = null);
+  if (t === "start") {
+    const [px, py] = win.getPosition();
+    const [w, h] = win.getSize();
+    drag = { sx: x, sy: y, px, py, w, h };
+  } else if (t === "move" && drag) {
+    win.setBounds({ x: drag.px + Math.round(x - drag.sx), y: drag.py + Math.round(y - drag.sy), width: drag.w, height: drag.h });
+  } else if (t === "end") drag = null;
+}
+ipcMain.on("win:drag", (_e, t, x, y) => onDrag(t, x, y));
+// La página de la app avisa por IPC; las webs oficiales, con un mensaje de consola
+function injectDrag(wc, isHost) {
+  const report = isHost ? "(t, x, y) => window.tvApp.win.drag(t, x, y)" : '(t, x, y) => console.debug("__tvdrag " + t + " " + x + " " + y)';
+  wc.executeJavaScript(DRAG_SCRIPT.replace("REPORT", report) + `window.__tvMini = ${!!normal};`).catch(() => {});
+}
+function setMiniFlag(on) {
+  for (const wc of webContents.getAllWebContents()) {
+    if (wc.isDestroyed() || (wc !== win.webContents && wc.getType() !== "webview")) continue;
+    wc.executeJavaScript(`window.__tvMini = ${on};`).catch(() => {});
+  }
+}
 
 // Botones de la barra de título propia (y cerrar desde la franja flotante)
 const alive = () => win && !win.isDestroyed();
@@ -167,6 +234,15 @@ app.on("web-contents-created", (_e, contents) => {
     contents.on("did-frame-finish-load", () => shield?.applyCss(contents));
     // Aviso de anuncios (atresplayer) para taparlos con la pantalla «Publicidad»
     adWatch.attach(contents);
+    // Mover la ventana flotante arrastrando también sobre las webs oficiales
+    contents.on("dom-ready", () => injectDrag(contents, false));
+    contents.on("console-message", (e, _level, message) => {
+      const m = typeof message === "string" ? message : e.message;
+      if (typeof m === "string" && m.startsWith("__tvdrag ")) {
+        const [, t, x, y] = m.split(" ");
+        onDrag(t, Number(x), Number(y));
+      }
+    });
     // Los atajos de la app funcionan aunque el foco esté dentro del reproductor
     // web (si no, atresplayer/Twitch se quedarían con la tecla)
     contents.on("before-input-event", (ev, input) => {

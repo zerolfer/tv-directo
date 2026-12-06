@@ -122,6 +122,11 @@ module.exports = (win, channelId) => {
     if (wv && process.env.TV_SMOKE_WVJS) {
       report.wvjs = await wv.executeJavaScript(process.env.TV_SMOKE_WVJS).catch((e) => "error: " + e.message);
     }
+    if (process.env.TV_SMOKE_MAINJS) {
+      // Código de prueba en el proceso principal: recibe (win, wait, screen)
+      try { report.main = await new Function("win", "wait", "screen", "require", `return (async () => { ${process.env.TV_SMOKE_MAINJS} })()`)(win, wait, require("electron").screen, require); }
+      catch (e) { report.main = "error: " + e.message; }
+    }
     if (process.env.TV_SMOKE_EVAL) {
       report.eval = await win.webContents.executeJavaScript(process.env.TV_SMOKE_EVAL).catch((e) => "error: " + e.message);
     }
