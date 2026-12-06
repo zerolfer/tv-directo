@@ -292,6 +292,7 @@ body.mini .player:hover .mini-bar { opacity: 1; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
 .btn[hidden] { display: none; }
-.brand h1 { user-select: none; }
-.edit-lock { font-size: 13px; opacity: .8; }
+.brand h1 { user-select: none; white-space: nowrap; position: relative; }
+/* Candado de la sesión de edición: encima del final del título, sin ocupar sitio */
+.edit-lock { position: absolute; left: 100%; top: -6px; margin-left: -3px; font-size: 10px; opacity: .85; }
 .edit-lock[hidden] { display: none; }
