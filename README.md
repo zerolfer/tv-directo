@@ -91,12 +91,38 @@ Los cambios son comunes a todas las copias (app, web y móvil): se guardan en Up
 
 ## Acestream
 
-Los canales añadidos pueden ser de Acestream (`acestream://` + 40 caracteres, o solo el identificador). Solo se ven en la app de escritorio: lleva dentro [Outpace](https://github.com/outpace-stream/outpace-engine), un motor de Acestream libre (AGPL-3.0-or-later) escrito en Rust, que no usa nada del programa oficial. Su licencia y su README van en la carpeta `resources/outpace` de la instalación.
+Los canales añadidos pueden ser de Acestream (`acestream://` + 40 caracteres, o solo el identificador). Solo se ven en las apps de escritorio y de Android: llevan dentro [Outpace](https://github.com/outpace-stream/outpace-engine), un motor de Acestream libre (AGPL-3.0-or-later) escrito en Rust, que no usa nada del programa oficial. Su licencia y su README van en la carpeta `resources/outpace` de la instalación.
 
 - `scripts/fetch-outpace.js` lo descarga antes de `npm run dist` (versión y huella SHA-256 fijas) en `engines/outpace/`, que no se sube al repositorio.
 - `electron/acestream.js` lo arranca al poner el primer canal de Acestream, en `127.0.0.1` y un puerto libre (no choca con un Ace Stream oficial), en modo solo descarga (no comparte con otros ni acepta conexiones entrantes), y lo cierra al salir. Como el motor no manda cabeceras CORS, Electron se las añade a lo que sale de su puerto.
 - La app pide `…/streams/ace/<id>.m3u8`: si el canal no existe, el motor contesta 404 en unos segundos y se avisa; si existe, se reproduce con hls.js con más paciencia (arrancar suele tardar 20-60 s).
-- En la web no se puede (el navegador no deja conectar con la red Acestream): esos canales muestran un aviso con el enlace a la app.
+- El motor nombra los trozos del vídeo desde la raíz (`/streams/ace/…/seg/0.ts`); mientras busca usuarios puede contestar 503, y la app reintenta hasta 90 s.
+- En la web no se puede (el navegador no deja conectar con la red Acestream): esos canales muestran un aviso con el enlace a la app (la de Android si el navegador es de un Android).
+
+## App de Android
+
+`mobile/` es un proyecto [Capacitor](https://capacitorjs.com) que reutiliza la web tal cual (`mobile/copy-web.js` copia `index.html`, `app.js`, `styles.css`…). Todo se compila en Docker, sin instalar Java ni el SDK de Android en Windows:
+
+```powershell
+npm run android
+```
+
+Deja el APK firmado en `dist/TV-en-Directo-<versión>.apk` y una copia `dist/TV-en-Directo.apk`, que es la que se sube a cada release: la web la enlaza como `releases/latest/download/TV-en-Directo.apk` (aviso «Mejor en la app de Android», solo en navegadores de Android). La clave de firma se crea la primera vez en `%USERPROFILE%\.tvdirecto-android`, fuera del repositorio: **sin ella no se pueden publicar actualizaciones** que el móvil acepte encima de la app instalada.
+
+- Acestream: Outpace para Android (arm64, armv7 y x86_64) va como `liboutpace.so`. La página pide `https://localhost/_ace/…` y la app lo pasa al motor (`AceEngine.java`), reescribiendo las listas HLS.
+- Guía, directos y lista de TDTChannels: `https://localhost/_web/…` → tv-directo.vercel.app desde la propia app (`WebProxy.java`), sin depender de CORS.
+- Pantalla completa nativa (horizontal, sin barras; se sale con «atrás») y ventana flotante del sistema: botón ⧉ y, con un canal en marcha, al salir a inicio (`MainActivity.java`, `TvPlugin.java`).
+- Android TV: sale en el lanzador de la tele (banner propio) y no exige pantalla táctil.
+
+### Emulador
+
+Para probar sin móvil, un Android 15 en Docker (necesita KVM, que Docker Desktop con WSL 2 da):
+
+```powershell
+npm run emulator
+```
+
+`npm run emulator install` instala `dist/TV-en-Directo.apk` y la abre; `shot` hace una captura; `js "expresión"` ejecuta JavaScript en la página de la app (la depuración remota solo se activa en el emulador); `stop` lo apaga. Sin GPU, a veces se cierra mientras reproduce: basta con volver a arrancarlo.
 
 ## Enviar a la tele (Chromecast)
 
@@ -108,7 +134,7 @@ Botón «Tele» (sale si hay un Chromecast o Google TV en la red y el canal va c
 
 ## Ventana flotante
 
-Botón «⧉ Flotante» o tecla P. En la app de escritorio, la propia ventana se queda en solo el vídeo (480×270, abajo a la derecha, siempre encima de las demás); se puede mover y cambiar de tamaño, y todo sigue funcionando (bloqueador, «Publicidad», atajos). Su barra de título dice el canal y lo que echan. Para volver: ⤢ en la esquina, Esc o P; la siguiente vez, la flotante sale donde la dejaste. En la web es la imagen en imagen del navegador, y solo con los canales del reproductor propio (el botón no sale en los demás ni en navegadores que no la tienen).
+Botón «⧉ Flotante» o tecla P. En la app de escritorio, la propia ventana se queda en solo el vídeo (480×270, abajo a la derecha, siempre encima de las demás); se puede mover y cambiar de tamaño, y todo sigue funcionando (bloqueador, «Publicidad», atajos). Su barra de título dice el canal y lo que echan. Para volver: ⤢ en la esquina, Esc o P; la siguiente vez, la flotante sale donde la dejaste. En la web es la imagen en imagen del navegador, y solo con los canales del reproductor propio (el botón no sale en los demás ni en navegadores que no la tienen, como Chrome en el móvil). En la app de Android es la ventana flotante del sistema, con cualquier canal.
 
 ## Si se va internet
 
