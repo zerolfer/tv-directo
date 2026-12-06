@@ -16,10 +16,15 @@
 // renueva solo al caducar). Si falla, el reproductor web de atresplayer.
 const ATRES_NOTE = "Emisión directa de Atresmedia, sin los anuncios del reproductor de atresplayer.";
 
-// Telecinco y Cuatro: Mediaset solo emite desde su web (Mediaset Infinity); su
-// servidor de vídeo rechaza el enlace si no lo pide su propio reproductor y
-// TDTChannels ya no lista ninguna emisión. La app abre la web y amplía el vídeo.
-const MEDIASET_NOTE = "Desde la web de Mediaset Infinity (solo emite allí), sin los anuncios de su reproductor.";
+// Web: pasarela a la variante HLS abierta de Mediaset; su CDN exige Referer.
+// Escritorio: se mantiene el reproductor oficial que ya funciona en el webview.
+const MEDIASET_NOTE = "Emisión oficial de Mediaset Infinity. Disponible desde España.";
+function mediasetSources(id, slug = id) {
+  return [
+    { kind: "hls", label: "Directo", url: `/api/mediaset?channel=${id}`, mediaset: true, webOnly: true },
+    { kind: "web", label: "Mediaset Infinity", url: `https://www.mediasetinfinity.es/directo/${slug}/` },
+  ];
+}
 
 window.CORE_CHANNELS = [
   {
@@ -55,7 +60,7 @@ window.CORE_CHANNELS = [
     id: "telecinco",
     name: "Telecinco",
     logo: "https://graph.facebook.com/tele5/picture?width=200&height=200",
-    sources: [{ kind: "web", label: "Mediaset Infinity", url: "https://www.mediasetinfinity.es/directo/telecinco/" }],
+    sources: mediasetSources("telecinco"),
     web: "https://www.mediasetinfinity.es/directo/telecinco/",
     epg: "Telecinco.TV",
     focus: "auto",
@@ -65,12 +70,25 @@ window.CORE_CHANNELS = [
     id: "cuatro",
     name: "Cuatro",
     logo: "https://graph.facebook.com/cuatro/picture?width=200&height=200",
-    sources: [{ kind: "web", label: "Mediaset Infinity", url: "https://www.mediasetinfinity.es/directo/cuatro/" }],
+    sources: mediasetSources("cuatro"),
     web: "https://www.mediasetinfinity.es/directo/cuatro/",
     epg: "Cuatro.TV",
     focus: "auto",
     note: MEDIASET_NOTE,
   },
+  ...[
+    ["fdf", "FDF", "FactoriadeFiccion.TV"],
+    ["divinity", "Divinity", "Divinity.TV"],
+    ["energy", "Energy", "Energy.TV"],
+    ["bemad", "Be Mad", "BeMad.TV"],
+    ["boing", "Boing", "Boing.TV"],
+  ].map(([id, name, epg, slug = id]) => ({
+    id, name, epg,
+    sources: mediasetSources(id, slug),
+    web: `https://www.mediasetinfinity.es/directo/${slug}/`,
+    focus: "auto",
+    note: MEDIASET_NOTE,
+  })),
   {
     id: "la2",
     name: "La 2",

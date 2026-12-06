@@ -35,6 +35,7 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 |---|---|
 | La 1, La 2, 24h | Emisión oficial de RTVE en abierto (HLS), reproducida con hls.js |
 | Antena 3, La Sexta | Emisión directa (HLS) que da la API pública de atresplayer, sin los anuncios de su reproductor. Si falla, el reproductor de atresplayer.com como segunda fuente |
+| Telecinco, Cuatro, FDF, Divinity, Energy, Be Mad, Boing | Web: HLS oficial abierto a través de `/api/mediaset`. App: reproductor oficial de Mediaset Infinity |
 | TPA7 | Solo emite desde rtpa.es: la app carga esa web y amplía su reproductor a toda la pantalla |
 | Streamers | Twitch (y YouTube como fuente alternativa). La app de escritorio marca quién está en directo |
 | Resto | Lista pública de [TDTChannels](https://github.com/LaQuay/TDTChannels) (solo emisiones oficiales), cargada al iniciar |
@@ -54,6 +55,18 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 - Solo funciona desde España. Los cortes publicitarios de la propia cadena siguen saliendo: van en la emisión.
 
 ## Publicar la web en Vercel
+
+### Mediaset en la web
+
+- `api/mediaset.js` consulta la ficha oficial de cada canal y selecciona su variante HLS sin cifrar para España. Pide un enlace nuevo al iniciar o renovar; no guarda tokens en el catálogo ni utiliza variantes DRM.
+- El CDN exige que las peticiones procedan de Mediaset. La función reenvía los manifiestos y segmentos con el Referer oficial, reescribiendo sus referencias para que el navegador pueda reproducirlos con hls.js. Solo admite el dominio oficial de vídeo y las rutas lineales conocidas; rechaza redirecciones, destinos ajenos y respuestas de más de 4 MiB.
+- La app de escritorio conserva su reproductor oficial. En la web, si falla la emisión, se ofrece abrir Mediaset Infinity: su página prohíbe incrustarse en otros dominios.
+- **El vídeo pasa por Vercel**: consume transferencia y ejecuciones de funciones durante toda la reproducción. Hay que tener en cuenta las cuotas del plan. La región de las funciones debe permitir acceder a las emisiones españolas; las restricciones geográficas del proveedor siguen aplicándose.
+- Se omiten las variantes de más de 3,5 Mbps para evitar segmentos demasiado grandes para Vercel. Se conserva la variante HD de 720p de menor bitrate cuando está disponible.
+- `npm run web` usa ahora un servidor Node local en `http://localhost:8765` que también ejecuta las funciones. Un servidor exclusivamente estático (como `python -m http.server`) no permite ver estos canales.
+- Comprobaciones automáticas: `node --test tests/mediaset.test.js`.
+
+### Configuración del despliegue
 
 - `vercel.json` la publica como web estática (sin instalar ni compilar nada) y `.vercelignore` deja fuera lo de la app de escritorio.
 - Atresplayer solo deja leer su API desde su web, desde `localhost` y desde páginas sin origen («null»). La app la pide primero directamente (funciona en la app de escritorio y en local) y, si el navegador lo bloquea, desde un iframe aislado (`sandbox`), cuyo origen es «null». La petición sale del dispositivo del usuario, que tiene que estar en España: desde los servidores de Vercel la API responde `required_paid`. `ATRES_PROXY` (`channels.js`) permite añadir un proxy propio como último recurso.

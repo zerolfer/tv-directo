@@ -31,7 +31,7 @@
   let channels = window.CORE_CHANNELS.map((c) => ({
     ...c,
     group: "principales",
-    sources: desktop ? c.sources : c.sources.filter((s) => !s.desktopOnly),
+    sources: c.sources.filter((s) => desktop ? !s.webOnly : !s.desktopOnly),
   }));
   let regions = [];
   let favorites = load(LS.fav, [...window.DEFAULT_FAVORITES]);
@@ -508,10 +508,28 @@
       video.hidden = false;
       video.muted = muted;
       if (s.atres) playAtres(c, s);
-      else playHls(c, s.url);
+      else if (s.mediaset) {
+        // La pasarela resuelve un token nuevo cada vez que se vuelve a cargar.
+        let renewedAt = 0;
+        const start = () => playHls(c, s.url, { onFatal: () => {
+          if (current !== c || currentSource() !== s || Date.now() - renewedAt < 60000) return false;
+          renewedAt = Date.now();
+          start();
+          return true;
+        } });
+        start();
+      } else playHls(c, s.url);
     } else {
       video.hidden = true;
       frame.hidden = false;
+      if (!desktop && s.kind === "web" && c.sources.some((x) => x.mediaset)) {
+        // Mediaset prohíbe expresamente incrustar su web en dominios externos.
+        frame.hidden = true;
+        showOverlay(`<p>No se ha podido cargar el directo de <b>${esc(c.name)}</b>.</p>
+          <p class="small">Prueba a recargar o abre el reproductor oficial de Mediaset Infinity.</p>
+          <a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Abrir web oficial ↗</a>`);
+        return;
+      }
       // YouTube rechaza el reproductor incrustado sin cabecera Referer (Error 153).
       // En la app lo cargamos nosotros, así que indicamos quién lo incrusta.
       if (desktop) {
@@ -1058,7 +1076,7 @@
     const p = program(c);
     castScreen(`${esc(c.name)}${p ? " · " + esc(p.now[2]) : ""}`);
     try {
-      const url = src.atres ? await atresUrl(src.atres) : src.url;
+      const url = src.atres ? await atresUrl(src.atres) : new URL(src.url, location.href).href;
       if (!casting || current !== c) return;
       const media = { url, title: c.name, subtitle: p?.now[2] || "", image: c.logo || "" };
       if (desktop) await window.tvApp.cast.load(media);

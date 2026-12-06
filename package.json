@@ -6,7 +6,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "web": "python -m http.server 8765",
+    "web": "node scripts/web.js",
     "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
