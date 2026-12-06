@@ -653,10 +653,18 @@
     // no existe, contesta 404 al momento; así lo decimos en vez de esperar.
     let res;
     try { res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(90000) }); }
-    catch { throw new Error("La red Acestream no responde tras 90 s. Puede que el canal no esté emitiendo."); }
-    if (res.status === 404) throw new Error("Acestream no encuentra ese canal: puede que no exista o que no esté emitiendo ahora.");
-    if (!res.ok) throw new Error(`El motor de Acestream no puede abrir el canal (error ${res.status}).`);
-    return url;
+    catch (e) {
+      if (e.name === "TimeoutError") throw new Error("La red Acestream no responde tras 90 s. Puede que el canal no esté emitiendo.");
+      throw new Error(`No se puede hablar con el motor de Acestream (detalle: ${e.message}).`);
+    }
+    if (res.ok) return url;
+    // Lo que dice el motor, para poder ver qué pasa (en Android la respuesta
+    // llega por el puente de la app, que la marca con x-tv-ace)
+    const why = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 160);
+    const via = android && !res.headers.get("x-tv-ace") ? " [sin pasar por el motor]" : "";
+    const detail = why || via ? ` (detalle: ${why}${via})` : "";
+    if (res.status === 404) throw new Error(`Acestream no encuentra ese canal: puede que no exista o que no esté emitiendo ahora.${detail}`);
+    throw new Error(`El motor de Acestream no puede abrir el canal (error ${res.status}).${detail}`);
   }
   const aceOK = desktop || android; // la web no puede (ver arriba)
   const androidWeb = !desktop && !android && /Android/i.test(navigator.userAgent);

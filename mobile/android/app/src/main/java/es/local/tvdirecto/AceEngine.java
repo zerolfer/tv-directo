@@ -5,8 +5,10 @@ import android.util.Log;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.ServerSocket;
 import java.net.URL;
@@ -28,7 +30,8 @@ public final class AceEngine {
     private static final String TAG = "TVAce";
     public static final String PREFIX = "/_ace";
     private static Process proc;
-    private static int port;
+    private static volatile int port;
+    private static File log;
 
     public static synchronized void start(Context ctx) throws Exception {
         if (proc != null && proc.isAlive() && healthy()) return;
@@ -44,20 +47,37 @@ public final class AceEngine {
         env.put("OUTPACE_ENABLE_INBOUND", "false");
         env.put("OUTPACE_DATA_DIR", new File(ctx.getFilesDir(), "outpace").getAbsolutePath());
         env.put("HOME", ctx.getFilesDir().getAbsolutePath());
+        new File(ctx.getFilesDir(), "outpace").mkdirs();
+        log = new File(ctx.getCacheDir(), "outpace.log");
         pb.redirectErrorStream(true);
-        pb.redirectOutput(new File(ctx.getCacheDir(), "outpace.log"));
+        pb.redirectOutput(log);
         proc = pb.start();
         for (int i = 0; i < 40; i++) {
-            if (!proc.isAlive()) throw new Exception("El motor de Acestream no ha podido arrancar");
+            if (!proc.isAlive()) throw new Exception("El motor de Acestream no ha podido arrancar" + logTail());
             if (healthy()) return;
             Thread.sleep(250);
         }
         stop();
-        throw new Exception("El motor de Acestream no responde");
+        throw new Exception("El motor de Acestream no responde" + logTail());
     }
 
     public static synchronized void stop() {
         if (proc != null) { proc.destroy(); proc = null; }
+    }
+
+    /** Últimas líneas del registro del motor, para los mensajes de error. */
+    static String logTail() {
+        if (log == null || !log.exists()) return "";
+        try (RandomAccessFile f = new RandomAccessFile(log, "r")) {
+            long n = Math.min(f.length(), 300);
+            byte[] b = new byte[(int) n];
+            f.seek(f.length() - n);
+            f.readFully(b);
+            String t = new String(b, StandardCharsets.UTF_8).replaceAll("\\s+", " ").trim();
+            return t.isEmpty() ? "" : " (motor: " + t + ")";
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private static boolean healthy() {
@@ -79,7 +99,7 @@ public final class AceEngine {
         String path = req.getUrl().getEncodedPath();
         if (path == null || !path.startsWith(PREFIX + "/")) return null;
         try {
-            if (proc == null || !proc.isAlive()) return error(503, "motor parado");
+            if (proc == null || !proc.isAlive()) return error(503, "motor parado" + logTail());
             String q = req.getUrl().getEncodedQuery();
             URL url = new URL("http://127.0.0.1:" + port + path.substring(PREFIX.length()) + (q != null ? "?" + q : ""));
             HttpURLConnection c = (HttpURLConnection) url.openConnection();
@@ -92,21 +112,44 @@ public final class AceEngine {
             String mime = type != null ? type.split(";")[0].trim() : "application/octet-stream";
             Map<String, String> headers = new HashMap<>();
             for (Map.Entry<String, List<String>> h : c.getHeaderFields().entrySet()) {
-                if (h.getKey() != null && !h.getValue().isEmpty()) headers.put(h.getKey(), h.getValue().get(0));
+                String k = h.getKey();
+                if (k == null || h.getValue().isEmpty()) continue;
+                // La longitud y la codificación de transporte ya no valen: el cuerpo se pasa tal cual o reescrito
+                if (k.equalsIgnoreCase("Content-Length") || k.equalsIgnoreCase("Transfer-Encoding")
+                    || k.equalsIgnoreCase("Connection") || k.equalsIgnoreCase("Keep-Alive")) continue;
+                headers.put(k, h.getValue().get(0));
+            }
+            // Listas HLS: si apuntan al motor con su dirección (http://127.0.0.1:puerto),
+            // se cambian por la del puente, que es la única que la página puede pedir
+            if (mime.contains("mpegurl") && code < 400) {
+                String m3u = new String(readAll(body), StandardCharsets.UTF_8)
+                    .replace("http://127.0.0.1:" + port, "https://localhost" + PREFIX)
+                    .replace("http://localhost:" + port, "https://localhost" + PREFIX);
+                body = new ByteArrayInputStream(m3u.getBytes(StandardCharsets.UTF_8));
             }
             headers.put("Access-Control-Allow-Origin", "*");
+            headers.put("X-TV-Ace", "1");
             headers.put("Cache-Control", "no-store");
             String reason = c.getResponseMessage();
             return new WebResourceResponse(mime, null, code, reason == null || reason.isEmpty() ? "OK" : reason, headers, body);
         } catch (Exception e) {
             Log.w(TAG, "proxy", e);
-            return error(502, "motor no disponible");
+            return error(502, "motor no disponible: " + e + logTail());
         }
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+        in.close();
+        return out.toByteArray();
     }
 
     private static WebResourceResponse error(int code, String msg) {
         Map<String, String> h = new HashMap<>();
         h.put("Access-Control-Allow-Origin", "*");
+        h.put("X-TV-Ace", "1");
         return new WebResourceResponse("text/plain", "utf-8", code, msg, h,
             new ByteArrayInputStream(msg.getBytes(StandardCharsets.UTF_8)));
     }
