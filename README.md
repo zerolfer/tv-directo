@@ -81,6 +81,8 @@ Para publicar una versión: subir la versión en `package.json`, `npm run dist` 
 
 ## Añadir y editar canales
 
+Todo esto solo se ve con la sesión de edición iniciada: doble clic en el título «TV en Directo» y la clave de edición (sale 🔓 junto al título; otro doble clic la cierra). Sin sesión la app no muestra ninguna opción de edición.
+
 Al final de «Todos», «+ Añadir canal» abre un formulario: nombre, tipo de enlace (.m3u8, página web o YouTube/Twitch), enlace, logo y grupo. «Probar» reproduce el canal dentro del formulario y «Guardar para todos» solo se activa cuando llega imagen (en páginas web, si la app no detecta el vídeo, se confirma a la vista con «Sí, se ve el canal»).
 
 Bajo el vídeo, el botón ⋮ abre «Editar canal» y «Eliminar» (canales añadidos) o «Editar canal», «Ocultar» y «Restaurar original» (canales de serie). Los ocultos quedan al final, en «Ocultos», desde donde se pueden volver a mostrar.

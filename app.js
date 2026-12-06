@@ -426,8 +426,10 @@
         </li>`;
       }
       push("anadidos", "Añadidos por ti", by((c) => c.group === "anadidos"));
-      push("ocultos", "Ocultos", hiddenList());
-      html += `<li class="add-row"><button class="add-channel" id="add-channel">+ Añadir canal</button></li>`;
+      if (editKey) {
+        push("ocultos", "Ocultos", hiddenList());
+        html += `<li class="add-row"><button class="add-channel" id="add-channel">+ Añadir canal</button></li>`;
+      }
     }
     listEl.innerHTML = html;
     // Logo roto -> iniciales
@@ -466,7 +468,7 @@
     favBtn.hidden = false;
     favBtn.textContent = fav ? "★ En favoritos" : "☆ Favorito";
     favBtn.classList.toggle("on", fav);
-    moreBtn.hidden = false;
+    moreBtn.hidden = !editKey; // editar solo con la sesión de edición iniciada
     webBtn.hidden = !current.web;
     if (current.web) webBtn.href = current.web;
     // Selector de fuente cuando hay varias (p. ej. Twitch / YouTube)
@@ -1571,7 +1573,7 @@
       if (!e.needKey) throw e;
       editKey = "";
       localStorage.removeItem(LS.key);
-      if (!(await askKey("La clave guardada ya no vale. Escríbela de nuevo."))) return null;
+      if (!(await askKey("La clave guardada ya no vale. Escríbela de nuevo."))) { paintSession(); return null; }
       return await catPost(payload);
     }
   }
@@ -1850,6 +1852,26 @@
       refreshSave();
     }
   });
+
+  // ---- Sesión de edición ----
+  // Sin sesión no se ve nada de editar (ni «+ Añadir canal» ni el menú ⋮).
+  // Se entra, y se sale, con doble clic en el título «TV en Directo»; con la
+  // sesión iniciada sale 🔓 junto al título. La clave la comprueba el servidor.
+  function paintSession() {
+    $("#edit-lock").hidden = !editKey;
+    if (!editKey) moreMenu.hidden = true;
+    render();
+    updateNow();
+  }
+  $("#brand-title").addEventListener("dblclick", async () => {
+    window.getSelection()?.removeAllRanges();
+    if (!editKey) { if (await askKey()) paintSession(); return; }
+    if (!(await confirmBox("¿Cerrar la sesión de edición?", "Dejarás de ver las opciones para añadir, editar u ocultar canales en este dispositivo.", "Cerrar sesión"))) return;
+    editKey = "";
+    localStorage.removeItem(LS.key);
+    paintSession();
+  });
+  $("#edit-lock").hidden = !editKey;
 
   applyCatalog();
   loadCatalog();

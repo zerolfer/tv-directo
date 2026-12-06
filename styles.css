@@ -292,3 +292,6 @@ body.mini .player:hover .mini-bar { opacity: 1; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
 .btn[hidden] { display: none; }
+.brand h1 { user-select: none; }
+.edit-lock { font-size: 13px; opacity: .8; }
+.edit-lock[hidden] { display: none; }
