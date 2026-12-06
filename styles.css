@@ -188,8 +188,9 @@ body.reordering, body.reordering * { cursor: grabbing !important; }
    a todo lo ancho y botón grande debajo, pensado para pantallas de móvil */
 .apk-banner { background: var(--panel-2); border: 1px solid #3a2a30; border-radius: 12px; padding: 12px; font-size: 14px; }
 .apk-banner[hidden] { display: none; }
-.apk-banner-top { display: flex; align-items: flex-start; gap: 10px; }
-.apk-banner-ico { width: 26px; height: 26px; flex-shrink: 0; }
+.apk-banner-top { display: flex; align-items: center; gap: 12px; }
+.apk-banner-ico { width: 34px; height: 34px; flex-shrink: 0; }
+.apk-banner-top .app-banner-close { align-self: flex-start; }
 .apk-banner-text { flex: 1; min-width: 0; line-height: 1.35; }
 .apk-banner-text b { display: block; font-weight: 600; }
 .apk-banner-text span { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
