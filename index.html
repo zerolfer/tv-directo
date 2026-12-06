@@ -92,11 +92,56 @@
           <div id="sources" class="sources"></div>
           <button id="fav-btn" class="btn" hidden>☆ Favorito</button>
           <a id="web-btn" class="btn" target="_blank" rel="noopener" hidden>Web oficial ↗</a>
+          <div class="more-wrap">
+            <button id="more-btn" class="btn more" hidden title="Más opciones" aria-label="Más opciones">⋮</button>
+            <div class="more-menu" id="more-menu" hidden></div>
+          </div>
         </div>
       </section>
       <p class="hint">Atajos de teclado: ↑/↓ o RePág/AvPág cambiar canal · M silenciar · F pantalla completa · P ventana flotante · R recargar · A aviso fin de publi</p>
     </main>
   </div>
+
+  <!-- Añadir o editar un canal (comunes a todos los dispositivos) -->
+  <dialog class="dlg editor" id="editor">
+    <form id="ed-form" novalidate>
+      <h3 id="ed-title">Añadir canal</h3>
+      <input id="ed-name" placeholder="Nombre del canal" maxlength="80" autocomplete="off" />
+      <div class="seg" role="group" aria-label="Tipo de enlace">
+        <button type="button" data-type="hls">Enlace .m3u8</button>
+        <button type="button" data-type="web">Página web</button>
+        <button type="button" data-type="embed">YouTube / Twitch</button>
+      </div>
+      <input id="ed-url" placeholder="https://…" autocomplete="off" spellcheck="false" />
+      <p class="ed-keep" id="ed-keep" hidden>Déjalo vacío para mantener su emisión actual.</p>
+      <input id="ed-logo" placeholder="Logo (opcional): https://…/logo.png" autocomplete="off" spellcheck="false" />
+      <label class="ed-group" id="ed-group-row">Grupo <select id="ed-group"></select></label>
+      <div class="ed-preview" id="ed-preview"></div>
+      <div class="ed-check"><span class="ed-status" id="ed-status"></span><button type="button" class="btn" id="ed-confirm" hidden>✓ Sí, se ve el canal</button></div>
+      <p class="ed-error" id="ed-error" role="alert"></p>
+      <div class="ed-actions">
+        <button type="button" class="btn danger" id="ed-danger" hidden>Eliminar</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="ed-cancel">Cancelar</button>
+        <button type="button" class="btn" id="ed-test">Probar</button>
+        <button type="submit" class="btn primary" id="ed-save">Guardar para todos</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="dlg small" id="key-dlg">
+    <form id="key-form">
+      <h3>Clave de edición</h3>
+      <p class="muted">Los cambios se guardan para todos los dispositivos. Escribe la clave una vez y este dispositivo la recordará.</p>
+      <input id="key-input" type="password" autocomplete="off" placeholder="Clave" />
+      <p class="ed-error" id="key-error" role="alert"></p>
+      <div class="ed-actions"><span class="spacer"></span><button type="button" class="btn" id="key-cancel">Cancelar</button><button type="submit" class="btn primary">Continuar</button></div>
+    </form>
+  </dialog>
+  <dialog class="dlg small" id="confirm-dlg">
+    <h3 id="confirm-title"></h3>
+    <p class="muted" id="confirm-text"></p>
+    <div class="ed-actions"><span class="spacer"></span><button type="button" class="btn" id="confirm-cancel">Cancelar</button><button type="button" class="btn primary" id="confirm-ok">Aceptar</button></div>
+  </dialog>
 
   <script src="channels.js"></script>
   <script src="app.js"></script>

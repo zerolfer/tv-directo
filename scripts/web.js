@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.join(__dirname, "..");
 const types = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml", png: "image/png", ico: "image/x-icon", webmanifest: "application/manifest+json" };
-const apis = { "/api/tdt": require("../api/tdt"), "/tdt/tv.json": require("../api/tdt"), "/api/epg": require("../api/epg"), "/api/live": require("../api/live") };
+const apis = { "/api/tdt": require("../api/tdt"), "/tdt/tv.json": require("../api/tdt"), "/api/epg": require("../api/epg"), "/api/live": require("../api/live"), "/api/channels": require("../api/channels") };
 
 const server = http.createServer(async (req, res) => {
   try {

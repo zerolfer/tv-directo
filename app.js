@@ -9,6 +9,7 @@
   const regionEl = $("#region");
   const favBtn = $("#fav-btn");
   const webBtn = $("#web-btn");
+  const moreBtn = $("#more-btn");
   const sourcesEl = $("#sources");
   const desktop = !!window.tvApp?.isDesktop;
   let guide = null; // guía de programación (ver loadGuide)
@@ -22,18 +23,23 @@
     region: "tvdirecto.comunidad",
     open: "tvdirecto.gruposAbiertos",
     banner: "tvdirecto.bannerAppCerrado",
+    catalog: "tvdirecto.catalogo",
+    key: "tvdirecto.claveEdicion",
   };
   const load = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } };
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
   // `desktopOnly`: fuentes que en el navegador no sirven (atresplayer incrustado
   // pone un muro de cookies que no se puede cerrar). En la web no se ofrecen.
-  let channels = window.CORE_CHANNELS.map((c) => ({
+  // `base`: canales de serie (principales + TDTChannels). `channels`: lo que se
+  // ve, con los cambios comunes aplicados (ver «Canales añadidos y editados»).
+  let base = window.CORE_CHANNELS.map((c) => ({
     ...c,
     group: "principales",
     sources: desktop ? c.sources : c.sources.filter((s) => !s.desktopOnly).map((s) =>
       s.externalUrl ? { ...s, url: s.externalUrl, label: s.externalLabel || s.label } : s),
   }));
+  let channels = base;
   let regions = [];
   let favorites = load(LS.fav, [...window.DEFAULT_FAVORITES]);
   let myRegion = load(LS.region, window.DEFAULT_REGION);
@@ -201,7 +207,7 @@
   function youtubeEmbed(url) {
     const ch = url.match(/channel\/(UC[\w-]+)/);
     if (ch) return `https://www.youtube.com/embed/live_stream?channel=${ch[1]}&autoplay=1`;
-    const live = url.match(/youtube\.com\/live\/([\w-]+)/) || url.match(/[?&]v=([\w-]+)/);
+    const live = url.match(/youtube\.com\/(?:live|embed)\/([\w-]+)/) || url.match(/youtu\.be\/([\w-]+)/) || url.match(/[?&]v=([\w-]+)/);
     if (live) return `https://www.youtube.com/embed/${live[1]}?autoplay=1`;
     return null;
   }
@@ -261,7 +267,7 @@
       const ambitGroup = {};
       for (const g of window.GROUPS) for (const a of g.ambits || []) ambitGroup[a] = g.id;
       // Ids y nombres ya presentes (los principales no se repiten en otros grupos)
-      const seen = new Set(channels.flatMap((c) => [c.id, slug(c.name)]));
+      const seen = new Set(base.flatMap((c) => [c.id, slug(c.name)]));
       const extra = [];
 
       for (const ambit of spain.ambits) {
@@ -272,7 +278,7 @@
           const id = slug(ch.name);
           if (seen.has(id)) {
             // Canal principal que TDTChannels también lista: añadimos sus fuentes como alternativa
-            const core = channels.find((c) => c.group === "principales" && (c.id === id || slug(c.name) === id));
+            const core = base.find((c) => c.group === "principales" && (c.id === id || slug(c.name) === id));
             if (core) {
               if (ch.epg_id && !core.epg) core.epg = ch.epg_id;
               // Mediaset tiene una única ruta oficial: app integrada / web externa.
@@ -302,14 +308,14 @@
           extra.push(c);
         }
       }
-      channels = [...channels, ...extra];
+      base = [...base, ...extra];
       statusEl.textContent = "";
     } catch (e) {
       console.error(e);
       statusEl.textContent = "No se pudo cargar la lista completa; solo se muestran los canales principales.";
     }
     fillRegions();
-    render();
+    applyCatalog();
   }
 
   function fillRegions() {
@@ -340,7 +346,9 @@
     const s = [];
     if (c.live === true && isStreamer(c)) s.push("● En directo");
     else if (c.live === false) s.push("Sin emitir");
-    if (c.region) s.push(regionName(c.region));
+    if (c.custom) s.push("Añadido");
+    else if (c.hiddenByUser) s.push("Oculto");
+    else if (c.region) s.push(regionName(c.region));
     else s.push((window.GROUPS.find((g) => g.id === c.group) || {}).label || "");
     const kinds = new Set(c.sources.map((x) => x.label));
     if (kinds.has("Twitch")) s.push("Twitch");
@@ -417,6 +425,9 @@
           ${open ? `<ul>${inner}</ul>` : ""}
         </li>`;
       }
+      push("anadidos", "Añadidos por ti", by((c) => c.group === "anadidos"));
+      push("ocultos", "Ocultos", hiddenList());
+      html += `<li class="add-row"><button class="add-channel" id="add-channel">+ Añadir canal</button></li>`;
     }
     listEl.innerHTML = html;
     // Logo roto -> iniciales
@@ -455,6 +466,7 @@
     favBtn.hidden = false;
     favBtn.textContent = fav ? "★ En favoritos" : "☆ Favorito";
     favBtn.classList.toggle("on", fav);
+    moreBtn.hidden = false;
     webBtn.hidden = !current.web;
     if (current.web) webBtn.href = current.web;
     // Selector de fuente cuando hay varias (p. ej. Twitch / YouTube)
@@ -668,6 +680,7 @@
   });
 
   listEl.addEventListener("click", (e) => {
+    if (e.target.closest("#add-channel")) { openEditor(null); return; }
     const head = e.target.closest("[data-group]");
     if (head) {
       const g = head.dataset.group;
@@ -679,7 +692,7 @@
     const star = e.target.closest("[data-star]");
     if (star) { e.stopPropagation(); toggleFavorite(star.dataset.star); return; }
     const li = e.target.closest(".channel");
-    if (li) play(channels.find((c) => c.id === li.dataset.id));
+    if (li) play(findChannel(li.dataset.id));
   });
   listEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.classList.contains("channel")) e.target.click();
@@ -1296,6 +1309,7 @@
   video.addEventListener("volumechange", () => { if (video.muted !== muted) { muted = video.muted; applyMute(); } });
 
   function handleKey(key) {
+    if (document.querySelector("dialog[open]")) return false; // escribiendo en un formulario
     if (key === "ArrowUp" || key === "PageUp") changeChannel(-1);
     else if (key === "ArrowDown" || key === "PageDown") changeChannel(1);
     else if (key === "m" || key === "M") toggleMute();
@@ -1398,8 +1412,452 @@
   let liveTimer = null;
   function refreshLiveSoon() { clearTimeout(liveTimer); liveTimer = setTimeout(refreshLive, 600); }
 
+  // ---------- Canales añadidos y editados (comunes a todas las copias) ----------
+  // Se guardan en la base de datos de la web publicada (api/channels.js), así que
+  // un canal añadido aparece en la app de escritorio, en la web y en el móvil.
+  // Ver es libre; añadir, cambiar, ocultar o borrar pide la clave de edición,
+  // que se recuerda en cada dispositivo. Sin conexión se usa la última copia.
+  const CAT_API = localStorage.getItem("tvdirecto.apiCanales") ||
+    (desktop || !location.protocol.startsWith("http") ? window.CHANNELS_API : "/api/channels");
+  let catalog = load(LS.catalog, { custom: [], edits: {}, hidden: [] });
+  let editKey = localStorage.getItem(LS.key) || "";
+  const derived = new Map(); // id -> { sig, obj }: mismo objeto mientras no cambie (conserva «en directo»…)
+  const groupIds = () => new Set(["anadidos", ...window.GROUPS.map((g) => g.id)]);
+
+  // Tipo de enlace del formulario -> fuentes que entiende el reproductor
+  function sourcesFor(type, url) {
+    if (type === "hls") return [{ kind: "hls", label: "Directo", url }];
+    if (type === "web") return [{ kind: "web", label: "Web", url }];
+    if (/twitch\.tv/.test(url)) {
+      const u = twitchEmbed(url);
+      if (u) return [{ kind: "embed", label: "Twitch", url: u, twitch: new URL(u).searchParams.get("channel") }];
+    }
+    if (/youtube\.com|youtu\.be/.test(url)) {
+      const u = youtubeEmbed(url);
+      if (u) return [{ kind: "embed", label: "YouTube", url: u, yt: url }];
+    }
+    return [{ kind: "embed", label: "Web", url }];
+  }
+
+  // Enlace que se enseña en el formulario para la primera fuente de un canal
+  function linkOf(c) {
+    if (c.custom) return { type: c.custom.type, url: c.custom.url };
+    const s = c.sources[0];
+    if (!s) return { type: "hls", url: "" };
+    if (s.kind === "hls") return { type: "hls", url: s.url || "" }; // Antena 3/La Sexta: enlace que caduca, no se enseña
+    if (s.yt) return { type: "embed", url: s.yt };
+    if (s.twitch) return { type: "embed", url: `https://www.twitch.tv/${s.twitch}` };
+    return { type: s.kind === "web" ? "web" : "embed", url: s.url };
+  }
+
+  function derive(id, sig, make) {
+    const d = derived.get(id);
+    if (d && d.sig === sig) return d.obj;
+    const obj = make();
+    derived.set(id, { sig, obj });
+    return obj;
+  }
+
+  function edited(c, e) {
+    const out = { ...c, edited: true, name: e.name || c.name, logo: e.logo || c.logo };
+    if (e.url) Object.assign(out, { sources: sourcesFor(e.type, e.url), web: e.type === "web" ? e.url : c.web, focus: e.type === "web" ? "auto" : c.focus });
+    return out;
+  }
+
+  const isHidden = (id) => (catalog.hidden || []).includes(id);
+  function hiddenList() {
+    const edits = catalog.edits || {};
+    return base.filter((c) => isHidden(c.id)).map((c) =>
+      derive("h:" + c.id, JSON.stringify(edits[c.id] || {}) + c.sources.length, () => ({ ...(edits[c.id] ? edited(c, edits[c.id]) : c), hiddenByUser: true })));
+  }
+  const findChannel = (id) => channels.find((c) => c.id === id) || hiddenList().find((c) => c.id === id);
+
+  function applyCatalog() {
+    const edits = catalog.edits || {};
+    const groups = groupIds();
+    const out = [];
+    for (const c of base) {
+      if (isHidden(c.id)) continue;
+      const e = edits[c.id];
+      out.push(e ? derive(c.id, JSON.stringify(e) + c.sources.length, () => edited(c, e)) : c);
+    }
+    for (const u of catalog.custom || []) {
+      out.push(derive(u.id, JSON.stringify(u), () => ({
+        id: u.id,
+        name: u.name,
+        logo: u.logo || null,
+        group: groups.has(u.group) ? u.group : "anadidos",
+        custom: u,
+        sources: sourcesFor(u.type, u.url),
+        web: u.type === "web" ? u.url : null,
+        focus: u.type === "web" ? "auto" : undefined,
+      })));
+    }
+    channels = out;
+    // El canal que estás viendo ha cambiado: si cambió el enlace, se vuelve a poner
+    if (current) {
+      const now = findChannel(current.id);
+      if (now && now !== current) {
+        const relink = JSON.stringify(now.sources) !== JSON.stringify(current.sources);
+        current = now;
+        if (relink) play(now);
+      }
+    }
+    render();
+    updateNow();
+  }
+
+  function setCatalog(j) {
+    if (!j || !Array.isArray(j.custom)) return;
+    catalog = j;
+    save(LS.catalog, j);
+    applyCatalog();
+  }
+
+  async function loadCatalog() {
+    try { setCatalog(await fetchJsonFirst([CAT_API])); }
+    catch (e) { console.warn("Canales añadidos: uso la copia guardada", e.message); }
+  }
+
+  async function catPost(payload, key = editKey) {
+    let r;
+    try {
+      r = await fetch(CAT_API, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-edit-key": key },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch { throw new Error("No hay conexión con el servidor. Inténtalo de nuevo."); }
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { const e = new Error(j.error || "Clave de edición incorrecta"); e.needKey = true; throw e; }
+    if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+    return j;
+  }
+
+  // ---- Clave de edición ----
+  const keyDlg = $("#key-dlg");
+  function askKey(msg = "") {
+    return new Promise((resolve) => {
+      const input = $("#key-input");
+      const err = $("#key-error");
+      input.value = "";
+      err.textContent = msg;
+      keyDlg.showModal();
+      input.focus();
+      const finish = (v) => { keyDlg.close(); $("#key-form").onsubmit = null; $("#key-cancel").onclick = null; resolve(v); };
+      $("#key-cancel").onclick = () => finish(null);
+      keyDlg.oncancel = () => finish(null);
+      $("#key-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const k = input.value.trim();
+        if (!k) { err.textContent = "Escribe la clave"; return; }
+        err.textContent = "Comprobando…";
+        try {
+          await catPost({ action: "check" }, k);
+          editKey = k;
+          localStorage.setItem(LS.key, k);
+          finish(k);
+        } catch (ex) { err.textContent = ex.message; }
+      };
+    });
+  }
+
+  // Ejecuta un cambio en el servidor, pidiendo la clave si hace falta
+  async function withKey(payload) {
+    if (!editKey && !(await askKey())) return null;
+    try { return await catPost(payload); }
+    catch (e) {
+      if (!e.needKey) throw e;
+      editKey = "";
+      localStorage.removeItem(LS.key);
+      if (!(await askKey("La clave guardada ya no vale. Escríbela de nuevo."))) return null;
+      return await catPost(payload);
+    }
+  }
+
+  // ---- Menú ⋮ bajo el vídeo ----
+  const moreMenu = $("#more-menu");
+  function menuItems(c) {
+    if (c.custom) return [["edit", "✎ Editar canal"], ["delete", "🗑 Eliminar", "danger"]];
+    if (c.hiddenByUser) return [["show", "↺ Mostrar de nuevo"]];
+    return [["edit", "✎ Editar canal"], ["hide", "Ocultar"], ...(c.edited ? [["restore", "↺ Restaurar original"]] : [])];
+  }
+  moreBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!moreMenu.hidden) { moreMenu.hidden = true; return; }
+    moreMenu.innerHTML = menuItems(current).map(([a, l, cls]) => `<button data-act="${a}" class="${cls || ""}">${l}</button>`).join("");
+    moreMenu.hidden = false;
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest("#more-menu")) moreMenu.hidden = true; });
+  moreMenu.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b || !current) return;
+    moreMenu.hidden = true;
+    const c = current;
+    const act = b.dataset.act;
+    if (act === "edit") return openEditor(c);
+    const ask = {
+      delete: [`¿Eliminar «${c.name}»?`, "Se borra para todos los dispositivos.", "Eliminar"],
+      hide: [`¿Ocultar «${c.name}»?`, "Desaparece de la lista en todos los dispositivos. Lo encontrarás al final, en «Ocultos».", "Ocultar"],
+      show: [`¿Mostrar «${c.name}» de nuevo?`, "Vuelve a la lista en todos los dispositivos.", "Mostrar"],
+      restore: [`¿Restaurar «${c.name}»?`, "Vuelve a su nombre, logo y enlace originales en todos los dispositivos.", "Restaurar"],
+    }[act];
+    if (!(await confirmBox(...ask))) return;
+    try {
+      const j = await withKey({ action: act, id: c.id });
+      if (j) setCatalog(j);
+    } catch (ex) { await confirmBox("No se ha podido guardar", ex.message, null); }
+  });
+
+  const confirmDlg = $("#confirm-dlg");
+  function confirmBox(title, text, okLabel) {
+    return new Promise((resolve) => {
+      $("#confirm-title").textContent = title;
+      $("#confirm-text").textContent = text;
+      const ok = $("#confirm-ok");
+      ok.hidden = !okLabel;
+      ok.textContent = okLabel || "";
+      $("#confirm-cancel").textContent = okLabel ? "Cancelar" : "Cerrar";
+      const finish = (v) => { confirmDlg.close(); resolve(v); };
+      ok.onclick = () => finish(true);
+      $("#confirm-cancel").onclick = () => finish(false);
+      confirmDlg.oncancel = () => finish(false);
+      confirmDlg.showModal();
+    });
+  }
+
+  // ---- Formulario (añadir o editar) con prueba en directo ----
+  const ed = $("#editor");
+  const edName = $("#ed-name"), edUrl = $("#ed-url"), edLogo = $("#ed-logo"), edGroup = $("#ed-group");
+  const edPreview = $("#ed-preview"), edStatus = $("#ed-status"), edSave = $("#ed-save"), edTest = $("#ed-test");
+  const edError = $("#ed-error"), edDanger = $("#ed-danger"), edConfirm = $("#ed-confirm");
+  let edCh = null; // canal que se edita (null: nuevo)
+  let edOrig = null; // enlace original
+  let edType = "hls";
+  let tested = null; // "tipo url" que ha superado la prueba
+  let pv = null; // vista previa en marcha
+
+  const URL_HINT = { hls: "https://…/playlist.m3u8", web: "https://www.ejemplo.es/directo", embed: "https://www.youtube.com/watch?v=… o https://www.twitch.tv/…" };
+  function setType(t) {
+    edType = t;
+    ed.querySelectorAll("[data-type]").forEach((b) => b.classList.toggle("on", b.dataset.type === t));
+    edUrl.placeholder = URL_HINT[t];
+    refreshSave();
+  }
+
+  const linkKey = () => `${edType} ${edUrl.value.trim()}`;
+  const linkChanged = () => !edOrig || (edUrl.value.trim() && (edType !== edOrig.type || edUrl.value.trim() !== edOrig.url));
+  function refreshSave() {
+    const need = linkChanged();
+    edSave.disabled = need && tested !== linkKey();
+    edSave.title = edSave.disabled ? "Primero pulsa «Probar» y comprueba que se ve" : "";
+  }
+
+  function openEditor(c) {
+    edCh = c;
+    edOrig = c ? linkOf(c) : null;
+    $("#ed-title").textContent = c ? `Editar «${c.name}»` : "Añadir canal";
+    edName.value = c ? c.name : "";
+    edLogo.value = c?.logo && /^https?:/.test(c.logo) ? c.logo : "";
+    edUrl.value = edOrig?.url || "";
+    edGroup.innerHTML = [["anadidos", "Añadidos por ti"], ...window.GROUPS.map((g) => [g.id, g.label])]
+      .map(([id, l]) => `<option value="${id}">${esc(l)}</option>`).join("");
+    edGroup.value = c?.custom?.group || "anadidos";
+    $("#ed-group-row").hidden = !!(c && !c.custom); // los de serie se quedan en su grupo
+    edDanger.hidden = !c;
+    edDanger.textContent = c?.custom ? "Eliminar" : "Ocultar";
+    edDanger.dataset.act = c?.custom ? "delete" : "hide";
+    $("#ed-keep").hidden = !(c && !c.custom && !edOrig.url);
+    tested = null;
+    edError.textContent = "";
+    setType(edOrig?.type || "hls");
+    stopPreview();
+    edPreview.innerHTML = `<span class="pv-empty">Pulsa «Probar» para ver el canal aquí</span>`;
+    edStatus.textContent = "";
+    edStatus.className = "ed-status";
+    edConfirm.hidden = true;
+    ed.showModal();
+    edName.focus();
+  }
+
+  function closeEditor() { stopPreview(); ed.close(); }
+
+  function stopPreview() {
+    if (!pv) return;
+    clearInterval(pv.poll);
+    clearTimeout(pv.timer);
+    pv.hls?.destroy();
+    pv.el?.remove();
+    pv = null;
+  }
+
+  function status(text, cls = "") { edStatus.textContent = text; edStatus.className = "ed-status " + cls; }
+
+  function testOk(text) {
+    if (!pv) return;
+    clearInterval(pv.poll);
+    clearTimeout(pv.timer);
+    tested = pv.key;
+    edConfirm.hidden = true;
+    status("✓ " + text, "ok");
+    refreshSave();
+  }
+
+  function testFail(text) {
+    if (!pv) return;
+    clearInterval(pv.poll);
+    clearTimeout(pv.timer);
+    status("✗ " + text, "bad");
+  }
+
+  function startPreview() {
+    const url = edUrl.value.trim();
+    edError.textContent = "";
+    if (!/^https?:\/\/\S+$/i.test(url)) { edError.textContent = "El enlace tiene que empezar por http:// o https://"; edUrl.focus(); return; }
+    stopPreview();
+    edConfirm.hidden = true;
+    edPreview.innerHTML = `<span class="pv-live">● EN DIRECTO</span>`;
+    const src = sourcesFor(edType, url)[0];
+    pv = { key: linkKey() };
+    status("Conectando…");
+
+    if (src.kind === "hls") {
+      const v = document.createElement("video");
+      Object.assign(v, { muted: true, autoplay: true, playsInline: true, controls: true });
+      pv.el = v;
+      edPreview.prepend(v);
+      let t0 = null;
+      v.addEventListener("timeupdate", () => {
+        if (t0 === null) t0 = v.currentTime;
+        if (v.videoWidth && v.currentTime - t0 > 1) testOk(`Recibiendo vídeo · ${v.videoWidth}×${v.videoHeight}`);
+      });
+      if (window.Hls && Hls.isSupported()) {
+        const h = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3 });
+        pv.hls = h;
+        h.loadSource(url);
+        h.attachMedia(v);
+        h.subtitleDisplay = false;
+        h.on(Hls.Events.MANIFEST_PARSED, () => { status("Recibiendo la emisión…"); v.play().catch(() => {}); });
+        h.on(Hls.Events.ERROR, (_, d) => {
+          if (!d.fatal) return;
+          const why = d.response?.code ? `el servidor responde ${d.response.code}` : d.details;
+          testFail(`No se puede reproducir (${why}). Revisa el enlace o puede que solo funcione desde España.`);
+        });
+      } else {
+        v.src = url;
+        v.onerror = () => testFail("No se puede reproducir este enlace.");
+      }
+      pv.timer = setTimeout(() => testFail("No llega imagen tras 25 s. Puede que no esté emitiendo."), 25000);
+      return;
+    }
+
+    // Web, YouTube, Twitch: se carga la página. En la app miramos si hay un
+    // vídeo reproduciéndose; si no se puede saber, confirmas tú lo que ves.
+    let el;
+    if (desktop) {
+      el = document.createElement("webview");
+      el.setAttribute("partition", "persist:tv");
+      if (/(^|\.)youtube(-nocookie)?\.com$/.test(new URL(src.url).hostname)) el.setAttribute("httpreferrer", window.YT_REFERRER);
+      el.addEventListener("dom-ready", () => {
+        try { el.setAudioMuted(true); } catch {}
+        if (src.kind === "web") el.executeJavaScript(`(${focusScript})("auto")`).catch(() => {});
+      });
+      el.addEventListener("did-fail-load", (e) => { if (e.isMainFrame && e.errorCode !== -3) testFail(`La página no carga (${e.errorDescription || e.errorCode}).`); });
+    } else {
+      el = document.createElement("iframe");
+      el.allow = "autoplay; encrypted-media; fullscreen";
+    }
+    el.src = src.url;
+    pv.el = el;
+    edPreview.prepend(el);
+    status("Cargando la página…");
+    if (desktop) {
+      const probe = `(() => { const v = [...document.querySelectorAll("video")].find((x) => x.readyState >= 2 && !x.paused && x.videoWidth > 0); return v ? [v.videoWidth, v.videoHeight] : null; })()`;
+      pv.poll = setInterval(async () => {
+        try {
+          const r = await el.executeJavaScript(probe);
+          if (r) testOk(`Recibiendo vídeo · ${r[0]}×${r[1]}`);
+        } catch {}
+      }, 1500);
+    }
+    // Si a los pocos segundos no lo hemos detectado, que lo confirme quien lo ve
+    pv.timer = setTimeout(() => {
+      if (!pv || tested === pv.key) return;
+      status(desktop ? "No detecto el vídeo automáticamente. Mira la vista previa:" : "Mira la vista previa (algunas webs no se dejan ver dentro de otra página):");
+      edConfirm.hidden = false;
+    }, desktop ? 8000 : 5000);
+  }
+
+  ed.querySelectorAll("[data-type]").forEach((b) => b.addEventListener("click", () => setType(b.dataset.type)));
+  edUrl.addEventListener("input", refreshSave);
+  edTest.addEventListener("click", startPreview);
+  edConfirm.addEventListener("click", () => testOk("Comprobado a la vista"));
+  $("#ed-cancel").addEventListener("click", closeEditor);
+  ed.addEventListener("cancel", stopPreview);
+  edDanger.addEventListener("click", async () => {
+    const c = edCh;
+    const act = edDanger.dataset.act;
+    const ok = await confirmBox(act === "delete" ? `¿Eliminar «${c.name}»?` : `¿Ocultar «${c.name}»?`,
+      act === "delete" ? "Se borra para todos los dispositivos." : "Desaparece de la lista en todos los dispositivos. Lo encontrarás al final, en «Ocultos».",
+      act === "delete" ? "Eliminar" : "Ocultar");
+    if (!ok) return;
+    try {
+      const j = await withKey({ action: act, id: c.id });
+      if (j) { setCatalog(j); closeEditor(); }
+    } catch (ex) { edError.textContent = ex.message; }
+  });
+
+  $("#ed-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    edError.textContent = "";
+    const name = edName.value.trim();
+    const url = edUrl.value.trim();
+    const logo = edLogo.value.trim();
+    if (!name) { edError.textContent = "Escribe el nombre"; return edName.focus(); }
+    if (logo && !/^https?:\/\/\S+$/i.test(logo)) { edError.textContent = "El logo tiene que ser un enlace http:// o https://"; return edLogo.focus(); }
+    if (!edCh && !url) { edError.textContent = "Pega el enlace del canal"; return edUrl.focus(); }
+    if (linkChanged() && tested !== linkKey()) { edError.textContent = "Primero pulsa «Probar» y comprueba que se ve"; return; }
+
+    let payload;
+    if (!edCh || edCh.custom) {
+      const id = edCh?.id || `u-${slug(name).slice(0, 40) || "canal"}-${Math.random().toString(36).slice(2, 7)}`;
+      payload = { action: "save", channel: { id, name, logo, group: edGroup.value, type: edType, url } };
+    } else {
+      const changes = {};
+      if (name !== edCh.name) changes.name = name;
+      if (logo !== (edCh.logo && /^https?:/.test(edCh.logo) ? edCh.logo : "")) changes.logo = logo;
+      if (linkChanged()) Object.assign(changes, { type: edType, url });
+      if (!Object.keys(changes).length) return closeEditor();
+      payload = { action: "edit", id: edCh.id, changes };
+    }
+    edSave.disabled = true;
+    edSave.textContent = "Guardando…";
+    try {
+      const j = await withKey(payload);
+      if (!j) return;
+      const id = payload.channel?.id || payload.id;
+      closeEditor();
+      setCatalog(j);
+      if (!edCh) { openGroups.add(edGroup.value); save(LS.open, [...openGroups]); }
+      const c = findChannel(id);
+      if (c && current?.id !== id) play(c);
+      render();
+    } catch (ex) {
+      edError.textContent = ex.message;
+    } finally {
+      edSave.textContent = "Guardar para todos";
+      refreshSave();
+    }
+  });
+
+  applyCatalog();
+  loadCatalog();
+  setInterval(loadCatalog, 5 * 60 * 1000);
+  window.addEventListener("focus", () => loadCatalog());
+
   // Para pruebas automáticas (electron/smoke.js)
-  window.__play = (id) => { const c = channels.find((x) => x.id === id); if (c) play(c); };
+  window.__play = (id) => { const c = findChannel(id); if (c) play(c); };
   window.__ready = false;
 
   // ---------- Franja «instala la app» (solo versión web) ----------
@@ -1417,7 +1875,7 @@
   // ---------- Inicio ----------
   render();
   const lastId = localStorage.getItem(LS.last);
-  const last = channels.find((c) => c.id === lastId) || channels[0];
+  const last = findChannel(lastId) || channels[0];
   play(last);
   // ---------- Guía de programación (qué echan ahora) ----------
   // TDTChannels: en la app la pide Electron; en la web, la función de Vercel.

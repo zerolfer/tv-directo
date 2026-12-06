@@ -79,6 +79,14 @@ La app instalada busca versiones nuevas en las releases de GitHub al arrancar y 
 
 Para publicar una versión: subir la versión en `package.json`, `npm run dist` y crear la release `vX.Y.Z` con estos tres ficheros de `dist/`: `TV-en-Directo-Setup-X.Y.Z.exe`, su `.exe.blockmap` y `latest.yml` (sin `latest.yml` las apps instaladas no ven la versión nueva).
 
+## Añadir y editar canales
+
+Al final de «Todos», «+ Añadir canal» abre un formulario: nombre, tipo de enlace (.m3u8, página web o YouTube/Twitch), enlace, logo y grupo. «Probar» reproduce el canal dentro del formulario y «Guardar para todos» solo se activa cuando llega imagen (en páginas web, si la app no detecta el vídeo, se confirma a la vista con «Sí, se ve el canal»).
+
+Bajo el vídeo, el botón ⋮ abre «Editar canal» y «Eliminar» (canales añadidos) o «Editar canal», «Ocultar» y «Restaurar original» (canales de serie). Los ocultos quedan al final, en «Ocultos», desde donde se pueden volver a mostrar.
+
+Los cambios son comunes a todas las copias (app, web y móvil): se guardan en Upstash Redis, conectada al proyecto de Vercel, a través de `api/channels.js` (`CHANNELS_API` en `channels.js` para la app de escritorio). Ver es libre; para cambiar algo hace falta la clave de edición (variable `EDIT_KEY` de Vercel), que la app pide la primera vez y recuerda en cada dispositivo. Sin conexión se usa la última copia guardada. En local (`npm run web`), sin base de datos, se guarda en un archivo temporal y la clave es `local`.
+
 ## Enviar a la tele (Chromecast)
 
 Botón «Tele» (sale si hay un Chromecast o Google TV en la red y el canal va con el reproductor propio). La tele abre el enlace del directo ella misma y el PC o el móvil se queda de mando: ▲ ▼ y la lista cambian el canal de la tele, 🔊 la silencia y «Dejar de enviar» lo devuelve. Twitch, YouTube y las webs oficiales no se pueden enviar (no dan un enlace que la tele pueda abrir).
