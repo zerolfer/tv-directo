@@ -31,7 +31,7 @@
   let channels = window.CORE_CHANNELS.map((c) => ({
     ...c,
     group: "principales",
-    sources: c.sources.filter((s) => desktop ? !s.webOnly : !s.desktopOnly),
+    sources: desktop ? c.sources : c.sources.filter((s) => !s.desktopOnly),
   }));
   let regions = [];
   let favorites = load(LS.fav, [...window.DEFAULT_FAVORITES]);
@@ -41,7 +41,6 @@
   let current = null;
   let sourceIdx = 0;
   let hls = null;
-  let playbackAttempt = 0;
   let muted = false;
   let adPlaying = false; // anuncio de la web en curso (atresplayer)
   let adStart = 0;
@@ -275,6 +274,9 @@
             const core = channels.find((c) => c.group === "principales" && (c.id === id || slug(c.name) === id));
             if (core) {
               if (ch.epg_id && !core.epg) core.epg = ch.epg_id;
+              // Mediaset tiene una única ruta oficial: app integrada / web externa.
+              // La lista pública puede traer otra URL a esa misma página.
+              if (core.sources.some((s) => s.externalOnWeb)) continue;
               for (const s of sourcesFromTdt(ch)) {
                 if (!core.sources.some((x) => x.url === s.url)) core.sources.push({ ...s, label: s.label === "Directo" ? "Alternativa" : s.label });
               }
@@ -457,7 +459,7 @@
     // Selector de fuente cuando hay varias (p. ej. Twitch / YouTube)
     const labels = current.sources.map((s, i) => s.label + (current.sources.filter((x) => x.label === s.label).length > 1 ? ` ${i + 1}` : ""));
     sourcesEl.innerHTML =
-      current.sources.length > 1
+      current.sources.length > 1 || current.sources.some((s) => s.externalOnWeb)
         ? labels.map((l, i) => `<button class="src ${i === sourceIdx ? "on" : ""}" data-src="${i}">${esc(l)}</button>`).join("")
         : "";
   }
@@ -469,7 +471,6 @@
   }
 
   function stop() {
-    playbackAttempt++;
     if (hls) { hls.destroy(); hls = null; }
     video.pause();
     video.removeAttribute("src");
@@ -510,39 +511,15 @@
       video.hidden = false;
       video.muted = muted;
       if (s.atres) playAtres(c, s);
-      else if (s.mediaset) {
-        const attempt = playbackAttempt;
-        const active = () => current === c && currentSource() === s && playbackAttempt === attempt;
-        let renewedAt = 0;
-        const start = async () => {
-          showOverlay(`<div class="spinner"></div>`);
-          try {
-            const url = await mediasetUrl(s);
-            if (!active()) return;
-            playHls(c, url, { onFatal: () => {
-              if (!active() || Date.now() - renewedAt < 60000) return false;
-              renewedAt = Date.now();
-              start();
-              return true;
-            } });
-          } catch (e) {
-            console.warn("Mediaset", c.name, e.message);
-            if (!active()) return;
-            if (!(await hasNet())) { if (active()) waitForNet(c); return; }
-            if (!active()) return;
-            nextSource(c);
-          }
-        };
-        start();
-      } else playHls(c, s.url);
+      else playHls(c, s.url);
     } else {
       video.hidden = true;
       frame.hidden = false;
-      if (!desktop && s.kind === "web" && c.sources.some((x) => x.mediaset)) {
+      if (!desktop && s.externalOnWeb) {
         // Mediaset prohíbe expresamente incrustar su web en dominios externos.
         frame.hidden = true;
-        showOverlay(`<p>No se ha podido cargar el directo de <b>${esc(c.name)}</b>.</p>
-          <p class="small">Prueba a recargar o abre el reproductor oficial de Mediaset Infinity.</p>
+        showOverlay(`<p>Para ver <b>${esc(c.name)}</b>, abre Mediaset Infinity en otra pestaña.</p>
+          <p class="small">Este canal no permite reproducirse dentro de otras webs. En la app de escritorio puedes verlo aquí mismo.</p>
           <a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Abrir web oficial ↗</a>`);
         return;
       }
@@ -565,22 +542,6 @@
     sourceIdx++;
     stop();
     playSource();
-  }
-
-  // El token de Mediaset se pide desde el dispositivo (España); la pasarela
-  // solo transporta vídeo. Pedir el SMIL desde Vercel devuelve un bloqueo GEO.
-  async function mediasetUrl(s) {
-    const config = await fetchJsonFirst([s.url]);
-    const smilUrl = new URL(config.smil);
-    if (smilUrl.origin !== "https://link.api.eu.theplatform.com" || smilUrl.username || smilUrl.password || !/^\/s\/RJmEdr\/[\w-]+$/.test(smilUrl.pathname)) throw new Error("Fuente no permitida");
-    const response = await fetch(smilUrl.href, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15000) });
-    if (!response.ok) throw new Error(`Mediaset HTTP ${response.status}`);
-    const xml = new DOMParser().parseFromString(await response.text(), "application/xml");
-    const media = xml.querySelector("video");
-    if (!media || media.getAttribute("security")) throw new Error("Emisión no disponible desde tu ubicación");
-    const url = new URL(media.getAttribute("src"));
-    if (url.protocol !== "https:" || url.hostname !== "directos.mediasetinfinity.es" || url.username || url.password) throw new Error("Vídeo no permitido");
-    return "/api/mediaset?url=" + encodeURIComponent(url.href);
   }
 
   // Antena 3 / La Sexta: la API pública de atresplayer da la emisión en HLS
@@ -1108,7 +1069,7 @@
     const p = program(c);
     castScreen(`${esc(c.name)}${p ? " · " + esc(p.now[2]) : ""}`);
     try {
-      const sourceUrl = src.atres ? await atresUrl(src.atres) : src.mediaset ? await mediasetUrl(src) : src.url;
+      const sourceUrl = src.atres ? await atresUrl(src.atres) : src.url;
       const url = new URL(sourceUrl, location.href).href;
       if (!casting || current !== c) return;
       const media = { url, title: c.name, subtitle: p?.now[2] || "", image: c.logo || "" };

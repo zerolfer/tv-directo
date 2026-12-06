@@ -35,7 +35,7 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 |---|---|
 | La 1, La 2, 24h | Emisión oficial de RTVE en abierto (HLS), reproducida con hls.js |
 | Antena 3, La Sexta | Emisión directa (HLS) que da la API pública de atresplayer, sin los anuncios de su reproductor. Si falla, el reproductor de atresplayer.com como segunda fuente |
-| Telecinco, Cuatro, FDF, Divinity, Energy, Be Mad, Boing | Web: HLS oficial abierto a través de `/api/mediaset`. App: reproductor oficial de Mediaset Infinity |
+| Telecinco, Cuatro, FDF, Divinity, Energy, Be Mad, Boing | Web: aviso y enlace para abrir Mediaset Infinity en otra pestaña. App: reproductor oficial integrado |
 | TPA7 | Solo emite desde rtpa.es: la app carga esa web y amplía su reproductor a toda la pantalla |
 | Streamers | Twitch (y YouTube como fuente alternativa). La app de escritorio marca quién está en directo |
 | Resto | Lista pública de [TDTChannels](https://github.com/LaQuay/TDTChannels) (solo emisiones oficiales), cargada al iniciar |
@@ -56,15 +56,13 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 
 ## Publicar la web en Vercel
 
-### Mediaset en la web
+### Mediaset: web y app
 
-- `api/mediaset.js` consulta la ficha oficial y devuelve la referencia a su variante HLS sin cifrar para España. El navegador pide el SMIL y su token desde el dispositivo del usuario: Vercel no tiene una región de ejecución española y Mediaset rechaza resolver ese enlace desde sus servidores. La pasarela sí puede transportar el vídeo una vez obtenido el token. No se guardan tokens en el catálogo ni se utilizan variantes DRM.
-- El CDN exige que las peticiones procedan de Mediaset. La función reenvía los manifiestos y segmentos con el Referer oficial, reescribiendo sus referencias para que el navegador pueda reproducirlos con hls.js. Solo admite el dominio oficial de vídeo y las rutas lineales conocidas; rechaza redirecciones, destinos ajenos y respuestas de más de 4 MiB.
-- La app de escritorio conserva su reproductor oficial. En la web, si falla la emisión, se ofrece abrir Mediaset Infinity: su página prohíbe incrustarse en otros dominios.
-- **El vídeo pasa por Vercel**: consume transferencia y ejecuciones de funciones durante toda la reproducción. Hay que tener en cuenta las cuotas del plan. El usuario debe estar en España para obtener el enlace; las restricciones geográficas del proveedor siguen aplicándose.
-- Se omiten las variantes de más de 3,5 Mbps para evitar segmentos demasiado grandes para Vercel. Se conserva la variante HD de 720p de menor bitrate cuando está disponible.
-- `npm run web` usa ahora un servidor Node local en `http://localhost:8765` que también ejecuta las funciones. Un servidor exclusivamente estático (como `python -m http.server`) no permite ver estos canales.
-- Comprobaciones automáticas: `node --test tests/mediaset.test.js`.
+- En la web, Telecinco, Cuatro, FDF, Divinity, Energy, Be Mad y Boing muestran un aviso y un botón para abrir el directo oficial en otra pestaña. No se carga un iframe que Mediaset bloquearía.
+- En la app se conserva el reproductor oficial integrado y el enfoque automático del vídeo. El dispositivo descarga el vídeo directamente del proveedor.
+- No existe una pasarela de vídeo de Mediaset en Vercel. Se ha eliminado `/api/mediaset` para evitar que el visionado consuma las cuotas de transferencia de Hobby.
+- `npm run web` arranca el servidor Node local en `http://localhost:8765`; las otras funciones de programación y catálogo siguen disponibles.
+- Comprobación del catálogo: `node --test tests/mediaset.test.js`.
 
 ### Configuración del despliegue
 

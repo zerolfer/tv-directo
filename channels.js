@@ -16,13 +16,11 @@
 // renueva solo al caducar). Si falla, el reproductor web de atresplayer.
 const ATRES_NOTE = "Emisión directa de Atresmedia, sin los anuncios del reproductor de atresplayer.";
 
-// Web: pasarela a la variante HLS abierta de Mediaset; su CDN exige Referer.
-// Escritorio: se mantiene el reproductor oficial que ya funciona en el webview.
-const MEDIASET_NOTE = "Emisión oficial de Mediaset Infinity. Disponible desde España.";
+// App: reproductor oficial integrado. Web: enlace externo, sin transportar vídeo.
+const MEDIASET_NOTE = "App: reproductor integrado de Mediaset Infinity. Web: abre el directo en otra pestaña.";
 function mediasetSources(id, slug = id) {
   return [
-    { kind: "hls", label: "Directo", url: `/api/mediaset?channel=${id}`, mediaset: true, webOnly: true },
-    { kind: "web", label: "Mediaset Infinity", url: `https://www.mediasetinfinity.es/directo/${slug}/` },
+    { kind: "web", label: "Mediaset Infinity", url: `https://www.mediasetinfinity.es/directo/${slug}/`, externalOnWeb: true },
   ];
 }
 

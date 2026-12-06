@@ -1,3 +1,5 @@
+> **Sustituido por decisión del usuario:** se ha retirado la pasarela de vídeo por su consumo de las cuotas de Vercel Hobby. La web muestra un aviso y abre Mediaset Infinity en otra pestaña; la app conserva el reproductor oficial integrado. Lo que sigue documenta el trabajo anterior, no la arquitectura vigente.
+
 # Mediaset en la web: plan de implementación
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
@@ -45,3 +47,4 @@
 - Cambio: la API devuelve la referencia SMIL de la fuente abierta y el navegador la resuelve desde la ubicación del usuario; la función conserva el transporte restringido del vídeo.
 - Nueve pruebas unitarias aprobadas y reproducción local en Chrome de Telecinco/Cuatro sin errores.
 - Regresión reproducida en Chrome al retrasar el primer SMIL y cambiar Telecinco → Cuatro → Telecinco: aparecían dos reproductores. Se añade un identificador de intento invalidado al detener/cambiar canal.
+

@@ -4,9 +4,6 @@
   "installCommand": "",
   "buildCommand": "",
   "outputDirectory": ".",
-  "functions": {
-    "api/mediaset.js": { "maxDuration": 60 }
-  },
   "rewrites": [
     { "source": "/tdt/tv.json", "destination": "/api/tdt" }
   ],
