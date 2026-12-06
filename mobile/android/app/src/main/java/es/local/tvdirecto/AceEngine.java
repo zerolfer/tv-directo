@@ -150,6 +150,7 @@ public final class AceEngine {
         Map<String, String> h = new HashMap<>();
         h.put("Access-Control-Allow-Origin", "*");
         h.put("X-TV-Ace", "1");
+        h.put("X-TV-Ace-Error", "1"); // fallo del puente, no del motor (app.js no reintenta)
         return new WebResourceResponse("text/plain", "utf-8", code, msg, h,
             new ByteArrayInputStream(msg.getBytes(StandardCharsets.UTF_8)));
     }

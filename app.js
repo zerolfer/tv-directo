@@ -254,10 +254,15 @@
   async function loadTdt() {
     statusEl.textContent = "Cargando canales…";
     try {
-      // Fuentes en orden: TDTChannels, el reenvío de esta web (si es la web
-      // publicada) o el de tv-directo.vercel.app (app de escritorio, localhost…)
-      // y, si nada responde, la última lista buena que guardamos.
-      const urls = [window.TDT_LIST_URL, location.protocol.startsWith("http") && !android ? window.TDT_LIST_PROXY : null, window.TDT_LIST_PROXY_WEB];
+      // Fuentes en orden y, si nada responde, la última lista buena guardada.
+      // Desde una página web (y la app de Android) TDTChannels no deja leerla
+      // (CORS) y el navegador tarda hasta 12 s en rendirse: ahí va primero el
+      // reenvío (el de esta web o el de tv-directo.vercel.app). La app de
+      // escritorio sí puede pedirla directamente.
+      const web = location.protocol.startsWith("http");
+      const urls = android ? [window.TDT_LIST_PROXY_WEB]
+        : web ? [window.TDT_LIST_PROXY, window.TDT_LIST_PROXY_WEB]
+        : [window.TDT_LIST_URL, window.TDT_LIST_PROXY_WEB];
       let data;
       const saved = localStorage.getItem("tdtList");
       try {
@@ -651,11 +656,19 @@
     const url = `${r.base}/streams/ace/${id}.m3u8`;
     // Primera petición nosotros: el motor tarda (busca usuarios) y, si el canal
     // no existe, contesta 404 al momento; así lo decimos en vez de esperar.
+    // Mientras busca usuarios y llena el búfer el motor puede contestar 503
+    // (aún no está listo): se reintenta hasta 90 s en vez de rendirse.
+    const until = Date.now() + 90000;
     let res;
-    try { res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(90000) }); }
-    catch (e) {
-      if (e.name === "TimeoutError") throw new Error("La red Acestream no responde tras 90 s. Puede que el canal no esté emitiendo.");
-      throw new Error(`No se puede hablar con el motor de Acestream (detalle: ${e.message}).`);
+    for (;;) {
+      try { res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(Math.max(1000, until - Date.now())) }); }
+      catch (e) {
+        if (e.name === "TimeoutError") throw new Error("La red Acestream no responde tras 90 s. Puede que el canal no esté emitiendo.");
+        throw new Error(`No se puede hablar con el motor de Acestream (detalle: ${e.message}).`);
+      }
+      // (un 503 del puente de Android, con x-tv-ace-error, es que el motor se ha parado: no se espera)
+      if (res.status !== 503 || res.headers.get("x-tv-ace-error") || Date.now() > until - 2000) break;
+      await new Promise((r) => setTimeout(r, 2000));
     }
     if (res.ok) return url;
     // Lo que dice el motor, para poder ver qué pasa (en Android la respuesta
