@@ -46,6 +46,7 @@ async function createWindow() {
 
   shield.onChange((s) => win && !win.isDestroyed() && win.webContents.send("shield:state", s));
   win.webContents.on("dom-ready", () => injectDrag(win.webContents, true)); // mover la flotante arrastrando el vídeo
+  watchTouch(win.webContents);
   // Icono de maximizar / restaurar de la barra de título propia
   win.on("maximize", () => win.webContents.send("win:max", true));
   win.on("unmaximize", () => win.webContents.send("win:max", false));
@@ -136,59 +137,91 @@ ipcMain.handle("mini:set", (_e, on) => {
 // le llega al vídeo (no lo pausa). La franja de abajo (barra de progreso,
 // volumen) queda libre. No usamos zonas de arrastre de Windows: esconden el
 // ratón a la página (la franja de arriba desaparecía al pasar por encima).
+// Con el dedo hay dos diferencias: en flotante se quita el desplazamiento táctil
+// de la página (touch-action), porque si no el navegador se queda el gesto y corta
+// el arrastre a los pocos píxeles; y las coordenadas que llegan son relativas a la
+// ventana (no a la pantalla), así que se manda también la hora del toque (ver onDrag).
 const DRAG_SCRIPT = `(() => {
   if (window.__tvDragOn) return;
   window.__tvDragOn = true;
   const MIN = 6, CONTROLS_H = 50;
   const report = REPORT;
+  const noPan = new CSSStyleSheet();
+  noPan.replaceSync("*, *::before, *::after { touch-action: none !important; }");
+  window.__tvSetMini = (on) => {
+    window.__tvMini = on;
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter((s) => s !== noPan), ...(on ? [noPan] : [])];
+  };
+  const pos = (e) => e.pointerType === "touch"
+    ? [e.clientX, e.clientY, Math.round(Date.now() - performance.now() + e.timeStamp)]
+    : [e.screenX, e.screenY, 0];
   const eat = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };
   let p = null;
   const end = () => {
-    if (p && p.moving) { report("end", 0, 0); setTimeout(() => removeEventListener("click", eat, true), 300); }
+    if (p && p.moving) { report("end", 0, 0, 0); setTimeout(() => removeEventListener("click", eat, true), 300); }
     p = null;
   };
   addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary) return; // un segundo dedo no cambia nada
     p = null;
     if (!window.__tvMini || e.button !== 0 || e.clientY > innerHeight - CONTROLS_H) return;
     if (e.target.closest && e.target.closest("button, a, input, select, textarea")) return;
-    p = { x: e.screenX, y: e.screenY, moving: false, id: e.pointerId, el: e.target };
+    const [x, y] = pos(e);
+    p = { x, y, moving: false, id: e.pointerId, el: e.target };
   }, true);
   addEventListener("pointermove", (e) => {
-    if (!p) return;
+    // Solo cuenta el puntero que empezó: al arrastrar con el dedo llegan también
+    // movimientos del ratón (sin botón), porque la ventana pasa por debajo de él.
+    if (!p || e.pointerId !== p.id) return;
     if (!(e.buttons & 1)) return end();
+    const [x, y, at] = pos(e);
     if (!p.moving) {
-      if (Math.hypot(e.screenX - p.x, e.screenY - p.y) < MIN) return;
+      if (Math.hypot(x - p.x, y - p.y) < MIN) return;
       p.moving = true;
       try { p.el.setPointerCapture(p.id); } catch {}
       addEventListener("click", eat, true);
-      report("start", p.x, p.y);
+      report("start", p.x, p.y, at);
     }
-    report("move", e.screenX, e.screenY);
+    report("move", x, y, at);
   }, true);
-  addEventListener("pointerup", end, true);
-  addEventListener("pointercancel", end, true);
+  const up = (e) => { if (p && e.pointerId === p.id) end(); };
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", up, true);
 })();`;
 let drag = null;
-function onDrag(t, x, y) {
+// Dónde estaba la ventana al llegar cada toque: posición del dedo en la pantalla =
+// ventana en ese momento + coordenada en la página. Con la posición actual no vale:
+// cuando la página avisa, la ventana ya se ha movido (iría a tirones).
+let touches = [];
+function watchTouch(wc) {
+  wc.on("input-event", (_e, input) => {
+    if (!normal || input.type !== "touchMove") return;
+    const [px, py] = win.getPosition();
+    touches.push({ at: Date.now(), px, py });
+    if (touches.length > 60) touches.shift();
+  });
+}
+function onDrag(t, x, y, at) {
   if (!normal || !win || win.isDestroyed()) return (drag = null);
   if (t === "start") {
     const [px, py] = win.getPosition();
     const [w, h] = win.getSize();
     drag = { sx: x, sy: y, px, py, w, h };
   } else if (t === "move" && drag) {
-    win.setBounds({ x: drag.px + Math.round(x - drag.sx), y: drag.py + Math.round(y - drag.sy), width: drag.w, height: drag.h });
+    const from = (at && (touches.find((w) => w.at >= at) || touches.at(-1))) || drag;
+    win.setBounds({ x: from.px + Math.round(x - drag.sx), y: from.py + Math.round(y - drag.sy), width: drag.w, height: drag.h });
   } else if (t === "end") drag = null;
 }
-ipcMain.on("win:drag", (_e, t, x, y) => onDrag(t, x, y));
+ipcMain.on("win:drag", (_e, t, x, y, at) => onDrag(t, x, y, at));
 // La página de la app avisa por IPC; las webs oficiales, con un mensaje de consola
 function injectDrag(wc, isHost) {
-  const report = isHost ? "(t, x, y) => window.tvApp.win.drag(t, x, y)" : '(t, x, y) => console.debug("__tvdrag " + t + " " + x + " " + y)';
-  wc.executeJavaScript(DRAG_SCRIPT.replace("REPORT", report) + `window.__tvMini = ${!!normal};`).catch(() => {});
+  const report = isHost ? "(t, x, y, at) => window.tvApp.win.drag(t, x, y, at)" : '(t, x, y, at) => console.debug("__tvdrag " + t + " " + x + " " + y + " " + at)';
+  wc.executeJavaScript(DRAG_SCRIPT.replace("REPORT", report) + `window.__tvSetMini(${!!normal});`).catch(() => {});
 }
 function setMiniFlag(on) {
   for (const wc of webContents.getAllWebContents()) {
     if (wc.isDestroyed() || (wc !== win.webContents && wc.getType() !== "webview")) continue;
-    wc.executeJavaScript(`window.__tvMini = ${on};`).catch(() => {});
+    wc.executeJavaScript(`window.__tvSetMini?.(${on});`).catch(() => {});
   }
 }
 
@@ -244,11 +277,12 @@ app.on("web-contents-created", (_e, contents) => {
     adWatch.attach(contents);
     // Mover la ventana flotante arrastrando también sobre las webs oficiales
     contents.on("dom-ready", () => injectDrag(contents, false));
+    watchTouch(contents);
     contents.on("console-message", (e, _level, message) => {
       const m = typeof message === "string" ? message : e.message;
       if (typeof m === "string" && m.startsWith("__tvdrag ")) {
-        const [, t, x, y] = m.split(" ");
-        onDrag(t, Number(x), Number(y));
+        const [, t, x, y, at] = m.split(" ");
+        onDrag(t, Number(x), Number(y), Number(at));
       }
     });
     // Los atajos de la app funcionan aunque el foco esté dentro del reproductor

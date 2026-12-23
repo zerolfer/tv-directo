@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld("tvApp", {
     maximize: () => ipcRenderer.invoke("win:maximize"),
     isMaximized: () => ipcRenderer.invoke("win:isMaximized"),
     onMax: (fn) => ipcRenderer.on("win:max", (_e, on) => fn(on)),
-    drag: (t, x, y) => ipcRenderer.send("win:drag", t, x, y),
+    drag: (t, x, y, at) => ipcRenderer.send("win:drag", t, x, y, at),
   },
   cast: {
     onDevices: (fn) => {
