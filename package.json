@@ -10,6 +10,7 @@
     "predist": "node scripts/fetch-outpace.js",
     "dist": "electron-builder --win nsis --publish never",
     "android": "node scripts/android.js",
+    "android:release": "node scripts/android-release.js",
     "emulator": "node scripts/emulator.js"
   },
   "dependencies": {
