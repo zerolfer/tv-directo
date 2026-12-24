@@ -1,6 +1,6 @@
 {
   "name": "tv-directo",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "TV en directo de España con bloqueador integrado",
   "main": "electron/main.js",
   "private": true,
@@ -10,6 +10,7 @@
     "predist": "node scripts/fetch-outpace.js",
     "dist": "electron-builder --win nsis --publish never",
     "android": "node scripts/android.js",
+    "android:release": "node scripts/android-release.js",
     "emulator": "node scripts/emulator.js"
   },
   "dependencies": {

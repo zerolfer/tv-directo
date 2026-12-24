@@ -29,7 +29,9 @@ const stamp = path.join(dir, "VERSION");
   const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "outpace-"));
   const zip = path.join(tmp, `${NAME}.zip`);
   fs.writeFileSync(zip, buf);
-  execFileSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -Force -LiteralPath '${zip}' -DestinationPath '${tmp}'`]);
+  // El tar de Windows abre zips. Expand-Archive falla si npm se lanza desde
+  // PowerShell 7 (como en GitHub): hereda sus módulos, incompatibles con el 5.1.
+  execFileSync(path.join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", zip, "-C", tmp]);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   for (const f of ["outpace.exe", "LICENSE", "README.md"]) fs.copyFileSync(path.join(tmp, NAME, f), path.join(dir, f));

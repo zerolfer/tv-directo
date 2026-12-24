@@ -77,7 +77,14 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 
 La app instalada busca versiones nuevas en las releases de GitHub al arrancar y cada 4 horas. Si hay una, la descarga en segundo plano, avisa con una notificación y se instala al cerrar la app (o al pulsar el aviso, que reinicia ya). Registro: `updates.log` en `%APPDATA%	v-directo`.
 
-Para publicar una versión: subir la versión en `package.json`, `npm run dist` y crear la release `vX.Y.Z` con estos tres ficheros de `dist/`: `TV-en-Directo-Setup-X.Y.Z.exe`, su `.exe.blockmap` y `latest.yml` (sin `latest.yml` las apps instaladas no ven la versión nueva).
+## Publicar una versión
+
+Se trabaja en la rama `development` (Vercel da una vista previa de cada push); a `main` solo se llega por PR.
+
+1. En `development`, subir la versión en `package.json` y abrir un PR a `main`. Su título y su texto serán los de la release.
+2. GitHub pasa las pruebas, comprueba que la versión sea nueva y compila el instalador (`.github/workflows/pr.yml`).
+3. Al mergear (con «merge commit», no «squash»), GitHub crea la release `vX.Y.Z` (`.github/workflows/release.yml`) con el instalador, su `.exe.blockmap`, `latest.yml` (sin él las apps instaladas no ven la versión nueva) y el APK de la release anterior.
+4. Si hay cambios para Android, en el PC que tiene la clave de firma: `npm run android:release`. Compila y firma el APK y sustituye el de la release.
 
 ## Añadir y editar canales
 
@@ -107,7 +114,7 @@ Los canales añadidos pueden ser de Acestream (`acestream://` + 40 caracteres, o
 npm run android
 ```
 
-Deja el APK firmado en `dist/TV-en-Directo-<versión>.apk` y una copia `dist/TV-en-Directo.apk`, que es la que se sube a cada release: la web la enlaza como `releases/latest/download/TV-en-Directo.apk` (aviso «Mejor en la app de Android», solo en navegadores de Android). La clave de firma se crea la primera vez en `%USERPROFILE%\.tvdirecto-android`, fuera del repositorio: **sin ella no se pueden publicar actualizaciones** que el móvil acepte encima de la app instalada.
+Deja el APK firmado en `dist/TV-en-Directo-<versión>.apk` y una copia `dist/TV-en-Directo.apk`, que es la que lleva cada release (la sube `npm run android:release`): la web la enlaza como `releases/latest/download/TV-en-Directo.apk` (aviso «Mejor en la app de Android», solo en navegadores de Android). La clave de firma se crea la primera vez en `%USERPROFILE%\.tvdirecto-android`, fuera del repositorio: **sin ella no se pueden publicar actualizaciones** que el móvil acepte encima de la app instalada.
 
 - Acestream: Outpace para Android (arm64, armv7 y x86_64) va como `liboutpace.so`. La página pide `https://localhost/_ace/…` y la app lo pasa al motor (`AceEngine.java`), reescribiendo las listas HLS.
 - Guía, directos y lista de TDTChannels: `https://localhost/_web/…` → tv-directo.vercel.app desde la propia app (`WebProxy.java`), sin depender de CORS.

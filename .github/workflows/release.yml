@@ -1,0 +1,62 @@
+# Al mergear a main: compila el instalador y publica la release de esa versión.
+# El APK es el de la release anterior; si hay cambios de Android, después se
+# ejecuta `npm run android:release` en el PC que tiene la clave de firma.
+name: Publicar versión
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: La versión es nueva
+        run: |
+          LATEST=$(gh release view --json tagName --jq .tagName)
+          node scripts/check-version.js "$LATEST"
+          echo "LATEST=$LATEST" >> "$GITHUB_ENV"
+          echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: node --test tests/*.test.js
+      - run: npm run dist
+      - name: APK de la release anterior
+        run: gh release download "$LATEST" --pattern TV-en-Directo.apk --dir dist
+      - name: Título y texto, los del PR mergeado
+        run: |
+          PR=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty')
+          if [ -n "$PR" ]; then
+            gh pr view "$PR" --json title --jq .title > dist/title.txt
+            gh pr view "$PR" --json body --jq .body > dist/notes.md
+          else
+            git log -1 --format=%s > dist/title.txt
+            git log -1 --format=%b > dist/notes.md
+          fi
+      - name: Crear en borrador y publicar cuando esté completa
+        run: |
+          TAG="v$VERSION"
+          # Un intento anterior a medias deja un borrador: se rehace
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
+            gh release delete "$TAG" --yes
+          fi
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+            --title "$VERSION · $(cat dist/title.txt)" --notes-file dist/notes.md \
+            "dist/TV-en-Directo-Setup-$VERSION.exe" "dist/TV-en-Directo-Setup-$VERSION.exe.blockmap" \
+            dist/latest.yml dist/TV-en-Directo.apk
+          gh release edit "$TAG" --draft=false --latest
