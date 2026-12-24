@@ -7,6 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const root = path.join(__dirname, "..");
+const { removeNotice } = require("./apk-pending");
 const { version, build } = require("../package.json");
 const { owner, repo } = build.publish[0];
 const tag = `v${version}`;
@@ -30,4 +31,9 @@ if (spawnSync("git", ["diff", "--quiet", tag], { cwd: root }).status !== 0)
 if (process.argv.includes("--check")) { console.log(`Todo listo para subir el APK a ${tag}`); process.exit(0); }
 execFileSync(process.execPath, [path.join(__dirname, "android.js")], { stdio: "inherit" });
 execFileSync("gh", ["release", "upload", tag, path.join(root, "dist", "TV-en-Directo.apk"), "--clobber", "--repo", slug], { stdio: "inherit" });
+// Ya no está pendiente: fuera el aviso de la release
+const body = run("gh", ["release", "view", tag, "--repo", slug, "--json", "body", "--jq", ".body"]);
+const clean = removeNotice(body);
+if (clean !== body)
+  execFileSync("gh", ["release", "edit", tag, "--repo", slug, "--notes-file", "-"], { input: clean, stdio: ["pipe", "ignore", "inherit"] });
 console.log(`APK de la ${version} subido a la release ${tag}`);

@@ -1,6 +1,7 @@
 # Al mergear a main: compila el instalador y publica la release de esa versión.
-# El APK es el de la release anterior; si hay cambios de Android, después se
-# ejecuta `npm run android:release` en el PC que tiene la clave de firma.
+# El APK es el de la release anterior; si hay cambios de Android, la release lo
+# avisa (scripts/apk-pending.js) y después se ejecuta `npm run android:release`
+# en el PC que tiene la clave de firma.
 name: Publicar versión
 on:
   push:
@@ -48,6 +49,10 @@ jobs:
             git log -1 --format=%s > dist/title.txt
             git log -1 --format=%b > dist/notes.md
           fi
+      # Si fallara el aviso, se publica igual: queda marcado en esta página
+      - name: Avisar si el APK se ha quedado atrás
+        continue-on-error: true
+        run: node scripts/apk-pending.js dist/notes.md
       - name: Crear en borrador y publicar cuando esté completa
         run: |
           TAG="v$VERSION"
