@@ -1,6 +1,6 @@
 {
   "name": "tv-directo",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "TV en directo de España con bloqueador integrado",
   "main": "electron/main.js",
   "private": true,
