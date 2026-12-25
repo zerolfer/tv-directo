@@ -1066,9 +1066,20 @@
       video.webkitEnterFullscreen(); // iPhone: el reproductor del sistema, que ya gira solo
     }
   }
+  // En el móvil lo que está a pantalla completa es la caja del vídeo (#player),
+  // no el vídeo. El botón de sus propios controles (o los de YouTube y Twitch)
+  // no lo sabe y, en vez de salir, pone el vídeo a pantalla completa encima. Si
+  // pasa eso es que se quería salir: se sale del todo.
+  let fullEl = null;
+  async function exitFull() {
+    try { while (document.fullscreenElement) await document.exitFullscreen(); } catch {}
+  }
   document.addEventListener("fullscreenchange", () => {
     const b = $("#full-btn");
-    const on = !!document.fullscreenElement;
+    const before = fullEl;
+    fullEl = document.fullscreenElement;
+    if (before?.id === "player" && fullEl && fullEl !== before) { exitFull(); return; }
+    const on = !!fullEl;
     b.querySelector(".lbl").textContent = on ? "Salir" : "Pantalla completa";
     b.classList.toggle("on", on);
     if (!on) screen.orientation?.unlock?.();
