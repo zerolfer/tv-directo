@@ -84,7 +84,7 @@ Se trabaja en la rama `development` (Vercel da una vista previa de cada push); a
 1. En `development`, subir la versión en `package.json` y abrir un PR a `main`. Su título y su texto serán los de la release.
 2. GitHub pasa las pruebas, comprueba que la versión sea nueva y compila el instalador (`.github/workflows/pr.yml`).
 3. Al mergear (con «merge commit», no «squash»), GitHub crea la release `vX.Y.Z` (`.github/workflows/release.yml`) con el instalador, su `.exe.blockmap`, `latest.yml` (sin él las apps instaladas no ven la versión nueva) y el APK de la release anterior.
-4. Si hay cambios para Android, en el PC que tiene la clave de firma: `npm run android:release`. Compila y firma el APK y sustituye el de la release.
+4. Si la release dice «APK pendiente» (ha cambiado código de la app de Android desde el último APK), en el PC que tiene la clave de firma: `npm run android:release`. Compila y firma el APK, sustituye el de la release y quita el aviso.
 
 ## Añadir y editar canales
 
@@ -166,7 +166,7 @@ En «★ Favoritos», arrastra un canal para cambiarlo de sitio (en el móvil, m
 
 ## Pantalla completa en el móvil
 
-En pantallas táctiles, «Pantalla completa» pone solo el vídeo, sin botones, y gira a horizontal (Android). En iPhone usa el reproductor del sistema, que gira solo.
+En pantallas táctiles, «Pantalla completa» pone solo el vídeo, sin botones, y gira a horizontal (Android). En iPhone usa el reproductor del sistema, que gira solo. Se sale con «atrás» o con el botón de pantalla completa del propio vídeo.
 
 A pantalla completa (Android), deslizar el dedo hacia arriba sobre el vídeo pasa al canal siguiente y hacia abajo al anterior; un momento sale arriba a la izquierda el nombre del canal y lo que echan. Un toque sigue mostrando los controles del reproductor. Deslizando solo se pasa por canales con el reproductor propio: en Twitch, YouTube o las webs oficiales los gestos se los queda su página y no podrías seguir cambiando.
 
