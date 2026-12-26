@@ -396,6 +396,8 @@
   let flat = [];
 
   function render() {
+    // Con un canal cogido, después: quitar del sitio lo que toca el dedo corta el gesto
+    if (drag) { drag.redraw = true; return; }
     $("#filters").hidden = tab === "favoritos";
     listEl.dataset.tab = tab;
     let html = "";
@@ -736,14 +738,26 @@
   }
 
   // ---------- Eventos ----------
+  // Móvil: se mueve la página, no la lista; en vertical, con la cabecera fija bajo
+  // el vídeo (styles.css)
+  const sideHead = $("#side-head");
+  const pageScroll = () => getComputedStyle(listEl).overflowY === "visible";
+  // Al cambiar lo que hay en la lista, verla desde el principio (sin moverse si
+  // aún no se había bajado hasta ella)
+  function listStart() {
+    if (!pageScroll()) return;
+    const y = sideHead.parentNode.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(sideHead).top);
+    if (scrollY > y) scrollTo(0, y); // en horizontal no hay nada fijo: y no es un número
+  }
   document.querySelectorAll(".tab").forEach((b) =>
     b.addEventListener("click", () => {
       tab = b.dataset.tab;
       document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
       render();
+      listStart();
     })
   );
-  searchEl.addEventListener("input", render);
+  searchEl.addEventListener("input", () => { render(); listStart(); });
   regionEl.addEventListener("change", () => {
     myRegion = regionEl.value;
     save(LS.region, myRegion);
@@ -791,11 +805,14 @@
   function endDrag(cancelled) {
     if (!drag) return;
     clearTimeout(drag.timer);
-    const was = drag.on;
+    const { on: was, redraw } = drag;
     drag.li.classList.remove("dragging");
     document.body.classList.remove("reordering");
     drag = null;
-    if (!was) return;
+    if (!was) {
+      if (redraw) setTimeout(render, 0); // tras el clic del propio toque
+      return;
+    }
     skipClick = true;
     setTimeout(() => (skipClick = false), 0);
     if (cancelled) return render();
@@ -818,8 +835,9 @@
       over.parentNode.insertBefore(drag.li, e.clientY > r.top + r.height / 2 ? over.nextSibling : over);
     }
     const lr = listEl.getBoundingClientRect();
-    if (e.clientY < lr.top + 30) listEl.scrollBy(0, -12);
-    else if (e.clientY > lr.bottom - 30) listEl.scrollBy(0, 12);
+    const box = pageScroll() ? window : listEl;
+    if (e.clientY < (box === window ? Math.max(0, sideHead.getBoundingClientRect().bottom) : lr.top) + 30) box.scrollBy(0, -12);
+    else if (e.clientY > Math.min(lr.bottom, innerHeight) - 30) box.scrollBy(0, 12);
   });
   window.addEventListener("pointerup", (e) => drag && e.pointerId === drag.id && endDrag());
   window.addEventListener("pointercancel", (e) => drag && e.pointerId === drag.id && endDrag(true));

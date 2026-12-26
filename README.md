@@ -168,6 +168,10 @@ Los streamers de Twitch se marcan «● En directo» (en rojo, y salen primero) 
 
 En «★ Favoritos», arrastra un canal para cambiarlo de sitio (en el móvil, mantenlo pulsado un momento y luego arrastra).
 
+## Lista de canales en el móvil
+
+En vertical, al bajar se quedan fijos el vídeo y, debajo, «TV en Directo», las pestañas, el buscador y «Mi comunidad»; los botones y la ficha del canal suben con la página. En horizontal no se fija nada. En la app de Android, con el teclado abierto se esconden el título y «Mi comunidad» para que quepan los resultados.
+
 ## Pantalla completa en el móvil
 
 En pantallas táctiles, «Pantalla completa» pone solo el vídeo, sin botones, y gira a horizontal (Android). En iPhone usa el reproductor del sistema, que gira solo. Se sale con «atrás» o con el botón de pantalla completa del propio vídeo.

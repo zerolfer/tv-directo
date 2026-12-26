@@ -217,6 +217,34 @@ button.apk-banner-cta { width: 100%; border: 0; font: inherit; font-weight: 600;
   .hint { display: none; }
 }
 
+/* Móvil: se mueve la página entera (la lista no tiene scroll propio). En vertical
+   quedan fijos el vídeo y, debajo, la cabecera de la lista; en horizontal no, que
+   taparían casi toda la pantalla. app.js (pageScroll) cuenta con esto. */
+@media (max-width: 800px) and (pointer: coarse) {
+  body { height: auto; }
+  .app { display: flex; flex-direction: column; }
+  .stage { display: contents; }
+  .stage > * { order: -1; margin: 0 10px 12px; }
+  .stage > .apk-banner { margin-top: 10px; }
+  .player { flex-shrink: 0; margin: 0 0 12px; border-radius: 0; }
+  .sidebar { max-height: none; border: 0; }
+  .channel-list { overflow: visible; }
+}
+@media (max-width: 800px) and (pointer: coarse) and (orientation: portrait) {
+  body { --top: 0px; --video: 56.25vw; }
+  body.android { --top: env(safe-area-inset-top, 0px); }
+  /* La sombra tapa la lista detrás de la barra de estado */
+  .player { position: sticky; top: var(--top); z-index: 10; box-shadow: 0 calc(-1 * var(--top)) var(--bg); }
+  /* Alto de sobra para que la cabecera siga arriba aunque haya pocos canales */
+  .sidebar { min-height: calc(100vh - var(--top) - var(--video)); }
+  .side-head { position: sticky; top: calc(var(--top) + var(--video)); z-index: 9; background: var(--panel); border-bottom: 1px solid #222838; }
+  .side-head:has(.filters[hidden]) { padding-bottom: 6px; }
+}
+/* App de Android con el teclado abierto (pantalla casi cuadrada): sitio para los resultados */
+@media (max-width: 800px) and (pointer: coarse) and (orientation: portrait) and (min-aspect-ratio: 7/10) and (max-height: 620px) {
+  .brand, #region { display: none; }
+}
+
 /* Móvil: pantalla completa solo del vídeo, a toda la pantalla */
 .player:fullscreen { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0; }
 .player:fullscreen .watch-pill { display: none; }
@@ -251,6 +279,7 @@ body.pip .app { display: block; height: 100vh; }
 body.pip .stage { padding: 0 !important; height: 100vh; overflow: hidden; }
 body.pip .player { height: 100vh; max-height: none; aspect-ratio: auto; border-radius: 0; }
 body.pip { padding: 0 !important; }
+body.pip .player, body.mini .player { margin: 0; box-shadow: none; }
 body.mini .titlebar { display: none; }
 body.mini .app { display: block; height: 100vh; }
 body.mini .sidebar, body.mini .controls, body.mini .now, body.mini .hint, body.mini .app-banner { display: none !important; }
