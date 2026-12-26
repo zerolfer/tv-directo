@@ -37,8 +37,9 @@ jobs:
       - run: npm ci
       - run: node --test tests/*.test.js
       - run: npm run dist
+      # android.json dice de qué versión es ese APK (lo leen los móviles)
       - name: APK de la release anterior
-        run: gh release download "$LATEST" --pattern TV-en-Directo.apk --dir dist
+        run: gh release download "$LATEST" --pattern TV-en-Directo.apk --pattern android.json --dir dist
       - name: Título y texto, los del PR mergeado
         run: |
           PR=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty')
@@ -63,5 +64,5 @@ jobs:
           gh release create "$TAG" --draft --target "$GITHUB_SHA" \
             --title "$VERSION · $(cat dist/title.txt)" --notes-file dist/notes.md \
             "dist/TV-en-Directo-Setup-$VERSION.exe" "dist/TV-en-Directo-Setup-$VERSION.exe.blockmap" \
-            dist/latest.yml dist/TV-en-Directo.apk
+            dist/latest.yml dist/TV-en-Directo.apk $(ls dist/android.json 2>/dev/null)
           gh release edit "$TAG" --draft=false --latest
