@@ -25,22 +25,24 @@
   </div>
   <div class="app">
     <aside class="sidebar">
-      <header class="brand">
-        <span class="dot"></span>
-        <h1 id="brand-title">TV en Directo<span class="edit-lock" id="edit-lock" hidden title="Sesión de edición iniciada (doble clic en el título para cerrarla)">🔓</span></h1>
-        <button id="shield-btn" class="shield" hidden title="Bloqueador de anuncios, rastreadores y avisos de cookies">
-          🛡 <b id="shield-count">0</b>
-        </button>
-      </header>
+      <div class="side-head" id="side-head">
+        <header class="brand">
+          <span class="dot"></span>
+          <h1 id="brand-title">TV en Directo<span class="edit-lock" id="edit-lock" hidden title="Sesión de edición iniciada (doble clic en el título para cerrarla)">🔓</span></h1>
+          <button id="shield-btn" class="shield" hidden title="Bloqueador de anuncios, rastreadores y avisos de cookies">
+            🛡 <b id="shield-count">0</b>
+          </button>
+        </header>
 
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="favoritos" role="tab">★ Favoritos</button>
-        <button class="tab" data-tab="todos" role="tab">Todos</button>
-      </nav>
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="favoritos" role="tab">★ Favoritos</button>
+          <button class="tab" data-tab="todos" role="tab">Todos</button>
+        </nav>
 
-      <div class="filters" id="filters">
-        <input id="search" type="search" placeholder="Buscar canal…" autocomplete="off" />
-        <select id="region" title="Tu comunidad aparece arriba en la lista"></select>
+        <div class="filters" id="filters">
+          <input id="search" type="search" placeholder="Buscar canal…" autocomplete="off" />
+          <select id="region" title="Tu comunidad aparece arriba en la lista"></select>
+        </div>
       </div>
 
       <ul class="channel-list" id="channel-list"></ul>
