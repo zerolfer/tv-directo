@@ -48,6 +48,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .status { color: var(--muted); font-size: 12px; padding: 0 16px; margin: 0 0 10px; }
 
 /* Stage */
+.panel { display: contents; }
 .stage { display: flex; flex-direction: column; padding: 20px; gap: 14px; min-width: 0; overflow: auto; }
 .player { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 150px); background: #000; border-radius: 12px; overflow: hidden; }
 .player video, .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
@@ -226,18 +227,27 @@ button.apk-banner-cta { width: 100%; border: 0; font: inherit; font-weight: 600;
   .stage { display: contents; }
   .stage > * { order: -1; margin: 0 10px 12px; }
   .stage > .apk-banner { margin-top: 10px; }
-  .player { flex-shrink: 0; margin: 0 0 12px; border-radius: 0; }
+  .stage > .player { flex-shrink: 0; margin: 0; border-radius: 0; }
+  .stage > .panel { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 12px 10px; background: var(--bg); }
   .sidebar { max-height: none; border: 0; }
   .channel-list { overflow: visible; }
+  /* Sin la barra de la página: la lista lleva la suya (app.js) */
+  html { scrollbar-width: none; }
+  html::-webkit-scrollbar { display: none; }
 }
+.list-bar { position: fixed; top: 0; right: 2px; z-index: 9; width: 4px; border-radius: 4px; background: #56607a; opacity: 0; transition: opacity .3s; pointer-events: none; }
+.list-bar.on { opacity: 1; transition: none; }
 @media (max-width: 800px) and (pointer: coarse) and (orientation: portrait) {
+  /* --panel-h: alto del panel del canal; --pull: cuánto se ha sacado tirando de la cabecera (app.js) */
   body { --top: 0px; --video: 56.25vw; }
   body.android { --top: env(safe-area-inset-top, 0px); }
   /* La sombra tapa la lista detrás de la barra de estado */
   .player { position: sticky; top: var(--top); z-index: 10; box-shadow: 0 calc(-1 * var(--top)) var(--bg); }
+  .panel { position: sticky; top: calc(var(--top) + var(--video) - var(--panel-h, 0px) + var(--pull, 0px)); z-index: 8; }
+  .panel, .side-head { touch-action: pan-x; }
   /* Alto de sobra para que la cabecera siga arriba aunque haya pocos canales */
   .sidebar { min-height: calc(100vh - var(--top) - var(--video)); }
-  .side-head { position: sticky; top: calc(var(--top) + var(--video)); z-index: 9; background: var(--panel); border-bottom: 1px solid #222838; }
+  .side-head { position: sticky; top: calc(var(--top) + var(--video) + var(--pull, 0px)); z-index: 9; background: var(--panel); border-bottom: 1px solid #222838; }
   .side-head:has(.filters[hidden]) { padding-bottom: 6px; }
 }
 /* App de Android con el teclado abierto (pantalla casi cuadrada): sitio para los resultados */
@@ -280,6 +290,7 @@ body.pip .stage { padding: 0 !important; height: 100vh; overflow: hidden; }
 body.pip .player { height: 100vh; max-height: none; aspect-ratio: auto; border-radius: 0; }
 body.pip { padding: 0 !important; }
 body.pip .player, body.mini .player { margin: 0; box-shadow: none; }
+body.pip .panel, body.mini .panel, body.pip .list-bar { display: none !important; }
 body.mini .titlebar { display: none; }
 body.mini .app { display: block; height: 100vh; }
 body.mini .sidebar, body.mini .controls, body.mini .now, body.mini .hint, body.mini .app-banner { display: none !important; }
@@ -322,6 +333,7 @@ body.mini .player:hover .mini-bar { opacity: 1; }
 .dlg input, .dlg select { background: var(--panel-2); color: var(--text); border: 1px solid #2a3142; border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 14px; }
 .dlg input:focus, .dlg select:focus { outline: none; border-color: #56607a; }
 .dlg .muted { color: var(--muted); font-size: 13px; margin: 0 0 6px; }
+.app-version { color: var(--muted); font-size: 12px; align-self: center; }
 .seg { display: flex; gap: 6px; }
 .seg button { flex: 1; background: var(--panel-2); color: var(--muted); border: 1px solid #2a3142; border-radius: 8px; padding: 8px 6px; font: inherit; font-size: 13px; cursor: pointer; }
 .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }

@@ -55,6 +55,8 @@ public class MainActivity extends BridgeActivity {
         // Pantalla completa de la página (requestFullscreen): la WebView entrega
         // la vista a pantalla completa y aquí se pone encima de todo, en
         // horizontal y sin barras del sistema
+        // La barra de la página la pinta Android de arriba abajo; la lista lleva la suya (app.js)
+        bridge.getWebView().setVerticalScrollBarEnabled(false);
         bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(bridge) {
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {

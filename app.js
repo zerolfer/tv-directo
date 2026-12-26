@@ -748,7 +748,108 @@
     if (!pageScroll()) return;
     const y = sideHead.parentNode.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(sideHead).top);
     if (scrollY > y) scrollTo(0, y); // en horizontal no hay nada fijo: y no es un número
+    if (slide) slide.list = 0; // el panel aún se estaba moviendo
   }
+
+  // ---- Panel del canal (móvil en vertical) ----
+  // Al bajar, la botonera y la ficha se esconden bajo el vídeo. Tirando de la
+  // cabecera (no de la lista) salen o se esconden sin perder el sitio en la lista:
+  // la página sigue siendo un solo scroll, y «pull» es lo que se ha sacado del panel.
+  const panel = $("#panel");
+  let pull = 0, panelH = 0, lastY = scrollY, settling = 0, slide = null;
+  const pinned = () => getComputedStyle(sideHead).position === "sticky";
+  // Lo que hay que bajar la página para que el panel quede escondido del todo
+  const panelEnd = () => sideHead.parentNode.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(sideHead).top) + pull;
+  function setPull(v) {
+    pull = v < .5 ? 0 : v;
+    document.body.style.setProperty("--pull", `${pull}px`);
+  }
+  new ResizeObserver(() => {
+    const h = panel.offsetHeight;
+    if (pull) setPull(pull === panelH ? h : Math.min(pull, h));
+    panelH = h;
+    document.body.style.setProperty("--panel-h", `${h}px`);
+  }).observe(panel);
+  // Recorrido del panel: at = 0 con la página arriba, at = end con el panel escondido;
+  // list = lo que se ha bajado en la lista, que no cambia al mover la cabecera
+  function panelPos() {
+    const end = panelEnd(), at = Math.min(scrollY, end - pull), list = scrollY - at;
+    return { end, at, list, min: list > 1 ? end - panelH : 0 };
+  }
+  function movePanel(p, to) {
+    p.at = Math.min(p.end, Math.max(p.min, to));
+    setPull(Math.min(panelH, p.end - p.at));
+    scrollTo(0, p.at + p.list);
+    lastY = scrollY;
+  }
+  function stopPanel() {
+    cancelAnimationFrame(settling);
+    slide = null;
+  }
+  // Termina el recorrido: panel entero o escondido
+  function settlePanel(open) {
+    stopPanel();
+    if (!pinned()) return;
+    const p = panelPos(), from = p.at, to = open ? p.end - panelH : p.end;
+    if (open && from <= to) return; // ya se ve entero
+    const t0 = performance.now();
+    slide = p;
+    const step = (t) => {
+      const k = Math.min(1, Math.max(0, t - t0) / 180);
+      movePanel(p, from + (to - from) * (1 - (1 - k) ** 2));
+      if (k < 1) settling = requestAnimationFrame(step);
+      else slide = null;
+    };
+    settling = requestAnimationFrame(step);
+  }
+  let grab = null;
+  for (const el of [sideHead, panel]) {
+    el.addEventListener("touchstart", (e) => {
+      stopPanel();
+      grab = e.touches.length === 1 && pinned() ? { y: e.touches[0].clientY, pos: null, dir: 0 } : null;
+    }, { passive: true });
+    el.addEventListener("touchmove", (e) => {
+      if (!grab) return;
+      const d = grab.y - e.touches[0].clientY;
+      if (!grab.pos && Math.abs(d) < 8) return;
+      if (grab.pos) movePanel(grab.pos, grab.pos.at + d);
+      else grab.pos = panelPos();
+      if (d) grab.dir = d;
+      grab.y -= d;
+    }, { passive: true });
+    for (const ev of ["touchend", "touchcancel"]) el.addEventListener(ev, () => {
+      if (grab?.pos) settlePanel(grab.dir < 0);
+      grab = null;
+    });
+  }
+  searchEl.addEventListener("focus", () => settlePanel(false)); // con el teclado, sitio para los resultados
+
+  // Barra de desplazamiento solo de la lista (la de la página iría de arriba abajo)
+  const listBar = document.body.appendChild(Object.assign(document.createElement("div"), { className: "list-bar" }));
+  let barPos = 0, barTimer = 0;
+  function paintListBar() {
+    const top = Math.max(0, sideHead.getBoundingClientRect().bottom), lr = listEl.getBoundingClientRect();
+    const view = innerHeight - top, max = lr.height - view, pos = Math.min(max, Math.max(0, top - lr.top));
+    if (view < 60 || max < 1 || Math.abs(pos - barPos) < 2) return;
+    barPos = pos;
+    const h = Math.max(32, view * view / lr.height);
+    listBar.style.height = `${h}px`;
+    listBar.style.transform = `translateY(${top + (view - h) * pos / max}px)`;
+    listBar.classList.add("on");
+    clearTimeout(barTimer);
+    barTimer = setTimeout(() => listBar.classList.remove("on"), 900);
+  }
+  window.addEventListener("scroll", () => {
+    if (!pageScroll()) return;
+    const d = scrollY - lastY;
+    lastY = scrollY;
+    if (pull) {
+      // Al seguir bajando por la lista, primero se esconde el panel
+      if (d > 0) setPull(Math.max(0, pull - d));
+      if (scrollY <= panelEnd() - pull) setPull(0); // ya está en su sitio natural
+    }
+    paintListBar();
+  }, { passive: true });
   document.querySelectorAll(".tab").forEach((b) =>
     b.addEventListener("click", () => {
       tab = b.dataset.tab;
@@ -1654,7 +1755,9 @@
   }
 
   // ---- Clave de edición ----
+  const versionText = `Versión ${window.APP_VERSION}`;
   const keyDlg = $("#key-dlg");
+  $("#key-version").textContent = versionText;
   function askKey(msg = "") {
     return new Promise((resolve) => {
       const input = $("#key-input");
@@ -1729,10 +1832,11 @@
   });
 
   const confirmDlg = $("#confirm-dlg");
-  function confirmBox(title, text, okLabel) {
+  function confirmBox(title, text, okLabel, corner = "") {
     return new Promise((resolve) => {
       $("#confirm-title").textContent = title;
       $("#confirm-text").textContent = text;
+      $("#confirm-version").textContent = corner;
       const ok = $("#confirm-ok");
       ok.hidden = !okLabel;
       ok.textContent = okLabel || "";
@@ -2007,7 +2111,7 @@
   $("#brand-title").addEventListener("dblclick", async () => {
     window.getSelection()?.removeAllRanges();
     if (!editKey) { if (await askKey()) paintSession(); return; }
-    if (!(await confirmBox("¿Cerrar la sesión de edición?", "Dejarás de ver las opciones para añadir, editar u ocultar canales en este dispositivo.", "Cerrar sesión"))) return;
+    if (!(await confirmBox("¿Cerrar la sesión de edición?", "Dejarás de ver las opciones para añadir, editar u ocultar canales en este dispositivo.", "Cerrar sesión", versionText))) return;
     editKey = "";
     localStorage.removeItem(LS.key);
     paintSession();
