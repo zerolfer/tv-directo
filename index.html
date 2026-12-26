@@ -97,6 +97,8 @@
         </div>
       </div>
 
+      <!-- En el móvil, lo que se esconde al bajar (app.js, «Panel del canal») -->
+      <div class="panel" id="panel">
       <div class="controls" id="controls">
         <button class="ctl" data-act="prev" title="Canal anterior (↑ / RePág)"><span class="ico">▲</span><span class="lbl">Anterior</span></button>
         <button class="ctl" data-act="next" title="Canal siguiente (↓ / AvPág)"><span class="ico">▼</span><span class="lbl">Siguiente</span></button>
@@ -125,6 +127,7 @@
         </div>
       </section>
       <p class="hint">Atajos de teclado: ↑/↓ o RePág/AvPág cambiar canal · M silenciar · F pantalla completa · P ventana flotante · R recargar · A aviso fin de publi</p>
+      </div>
     </main>
   </div>
 
@@ -161,13 +164,13 @@
       <p class="muted">Con la sesión iniciada puedes añadir, editar y ocultar canales para todos los dispositivos. Este dispositivo la recordará hasta que la cierres.</p>
       <input id="key-input" type="password" autocomplete="off" placeholder="Clave" />
       <p class="ed-error" id="key-error" role="alert"></p>
-      <div class="ed-actions"><span class="spacer"></span><button type="button" class="btn" id="key-cancel">Cancelar</button><button type="submit" class="btn primary">Continuar</button></div>
+      <div class="ed-actions"><span class="spacer app-version" id="key-version"></span><button type="button" class="btn" id="key-cancel">Cancelar</button><button type="submit" class="btn primary">Continuar</button></div>
     </form>
   </dialog>
   <dialog class="dlg small" id="confirm-dlg">
     <h3 id="confirm-title"></h3>
     <p class="muted" id="confirm-text"></p>
-    <div class="ed-actions"><span class="spacer"></span><button type="button" class="btn" id="confirm-cancel">Cancelar</button><button type="button" class="btn primary" id="confirm-ok">Aceptar</button></div>
+    <div class="ed-actions"><span class="spacer app-version" id="confirm-version"></span><button type="button" class="btn" id="confirm-cancel">Cancelar</button><button type="button" class="btn primary" id="confirm-ok">Aceptar</button></div>
   </dialog>
 
   <script src="channels.js"></script>

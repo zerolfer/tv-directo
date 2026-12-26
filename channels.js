@@ -160,6 +160,10 @@ window.TDT_LIST_PROXY = "/tdt/tv.json";
 // La app de escritorio no tiene ese reenvío: usa el de la web publicada.
 window.TDT_LIST_PROXY_WEB = "https://tv-directo.vercel.app/tdt/tv.json";
 
+// Versión que se enseña al entrar o salir de la sesión de edición. Se sube a la vez
+// que la de package.json (lo comprueba tests/version.test.js).
+window.APP_VERSION = "0.8.7";
+
 // Canales añadidos y editados, comunes a todas las copias (api/channels.js).
 // La web publicada usa su propia /api/channels; la app de escritorio, esta.
 window.CHANNELS_API = "https://tv-directo.vercel.app/api/channels";

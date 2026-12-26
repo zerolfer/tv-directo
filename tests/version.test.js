@@ -1,6 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { checkVersion } = require('../scripts/check-version');
+
+test('la versión que enseña la app es la de package.json', () => {
+  const js = fs.readFileSync(path.join(__dirname, '..', 'channels.js'), 'utf8');
+  assert.equal(js.match(/^window\.APP_VERSION = "(.+)";/m)?.[1], require('../package.json').version);
+});
 
 test('acepta una versión mayor que la publicada', () => {
   assert.equal(checkVersion('0.8.2', 'v0.8.1'), null);
