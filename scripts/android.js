@@ -22,6 +22,8 @@ run([
   "-v", "tvdirecto-android-cache:/cache",
   "-v", "tvdirecto-android-nm:/work/mobile/node_modules",
   "-v", `${keys}:/keys`,
-  "-e", `APP_VERSION=${require(path.join(root, "package.json")).version}`,
+  "-e", `APP_VERSION=${process.env.APP_VERSION || require(path.join(root, "package.json")).version}`,
+  // Para probar las actualizaciones, UPDATE_URL y APP_VERSION se pueden cambiar (ver build.gradle)
+  "-e", `UPDATE_URL=${process.env.UPDATE_URL || ""}`,
   "tvdirecto-android", "sh", "/work/mobile/build.sh",
 ]);

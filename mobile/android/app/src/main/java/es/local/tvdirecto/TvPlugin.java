@@ -24,6 +24,8 @@ public class TvPlugin extends Plugin {
     @PluginMethod
     public void playing(PluginCall call) {
         MainActivity.playing = call.getBoolean("on", false);
+        // El vídeo se para después de salir (ventana flotante cerrada)
+        if (!MainActivity.playing && MainActivity.visible == null) Updater.onExit(getContext().getApplicationContext());
         call.resolve();
     }
 }

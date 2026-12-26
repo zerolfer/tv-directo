@@ -2028,6 +2028,42 @@
     });
   }
 
+  // ---------- App de Android: versión nueva ----------
+  // La busca, descarga e instala Updater.java (al salir de la app, si el sistema
+  // deja). Aquí, solo la franja; cerrada con la × no vuelve hasta abrir otra vez.
+  if (android) {
+    const { Update } = window.Capacitor.Plugins;
+    const box = $("#update-banner");
+    let closed = null; // versión de la franja cerrada
+    let shown = null;
+    const show = (failed) => {
+      const { version, allowed, silent } = shown;
+      $("#update-title").textContent = `Nueva versión ${version} lista`;
+      const [text, cta, note] = failed
+        ? ["No se ha podido instalar.", "Reintentar", ""]
+        : !allowed ? [`Permite a TV en Directo instalar actualizaciones${silent ? " y se pondrá al día sola" : ""}.`, "Dar permiso", "Solo hace falta una vez"]
+        : silent ? ["Se instalará al salir de la app.", "Instalar ahora", "La app se cerrará: vuelve a abrirla después"]
+        : ["Android te pedirá que lo confirmes.", "Actualizar", "La app se cerrará: vuelve a abrirla después"];
+      $("#update-text").textContent = text;
+      $("#update-cta").textContent = cta;
+      $("#update-note").textContent = note;
+      box.hidden = closed === version;
+    };
+    const check = async () => {
+      const r = await Update.check().catch(() => ({}));
+      if (!r.version) { box.hidden = true; shown = null; return; }
+      shown = r;
+      show();
+    };
+    $("#update-close").addEventListener("click", () => { closed = shown.version; box.hidden = true; });
+    $("#update-cta").addEventListener("click", () => (shown.allowed ? Update.install() : Update.allow()).catch(() => show(true)));
+    window.addEventListener("tvupdatefail", () => shown && show(true));
+    // Al volver del ajuste del permiso
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && shown) check(); });
+    setTimeout(check, 10 * 1000);
+    setInterval(check, 4 * 60 * 60 * 1000);
+  }
+
   // ---------- Inicio ----------
   render();
   const lastId = localStorage.getItem(LS.last);

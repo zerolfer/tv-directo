@@ -75,7 +75,9 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 
 ## Actualizaciones
 
-La app instalada busca versiones nuevas en las releases de GitHub al arrancar y cada 4 horas. Si hay una, la descarga en segundo plano, avisa con una notificación y se instala al cerrar la app (o al pulsar el aviso, que reinicia ya). Registro: `updates.log` en `%APPDATA%	v-directo`.
+La app de escritorio busca versiones nuevas en las releases de GitHub al arrancar y cada 4 horas. Si hay una, la descarga en segundo plano, avisa con una notificación y se instala al cerrar la app (o al pulsar el aviso, que reinicia ya). Registro: `updates.log` en `%APPDATA%	v-directo`.
+
+La de Android hace lo mismo (`Updater.java`): descarga el APK en segundo plano, avisa con una franja y lo instala al salir de la app, nunca con un canal en marcha ni en la ventana flotante. La primera vez pide permiso para instalar aplicaciones. Antes de Android 12, o si el sistema no deja instalar sin preguntar, se pulsa «Actualizar» y Android pide confirmación. Sabe qué versión lleva la release por `android.json`, no por su número.
 
 ## Publicar una versión
 
@@ -83,8 +85,8 @@ Se trabaja en la rama `development` (Vercel da una vista previa de cada push); a
 
 1. En `development`, subir la versión en `package.json` y abrir un PR a `main`. Su título y su texto serán los de la release.
 2. GitHub pasa las pruebas, comprueba que la versión sea nueva y compila el instalador (`.github/workflows/pr.yml`).
-3. Al mergear (con «merge commit», no «squash»), GitHub crea la release `vX.Y.Z` (`.github/workflows/release.yml`) con el instalador, su `.exe.blockmap`, `latest.yml` (sin él las apps instaladas no ven la versión nueva) y el APK de la release anterior.
-4. Si la release dice «APK pendiente» (ha cambiado código de la app de Android desde el último APK), en el PC que tiene la clave de firma: `npm run android:release`. Compila y firma el APK, sustituye el de la release y quita el aviso.
+3. Al mergear (con «merge commit», no «squash»), GitHub crea la release `vX.Y.Z` (`.github/workflows/release.yml`) con el instalador, su `.exe.blockmap`, `latest.yml` (sin él las apps instaladas no ven la versión nueva) y el APK de la release anterior, con su `android.json`.
+4. Si la release dice «APK pendiente» (ha cambiado código de la app de Android desde el último APK), en el PC que tiene la clave de firma: `npm run android:release`. Compila y firma el APK, sustituye el de la release, sube `android.json` (desde ese momento lo ven los móviles) y quita el aviso.
 
 ## Añadir y editar canales
 
@@ -120,6 +122,8 @@ Deja el APK firmado en `dist/TV-en-Directo-<versión>.apk` y una copia `dist/TV-
 - Guía, directos y lista de TDTChannels: `https://localhost/_web/…` → tv-directo.vercel.app desde la propia app (`WebProxy.java`), sin depender de CORS.
 - Pantalla completa nativa (horizontal, sin barras; se sale con «atrás») y ventana flotante del sistema: botón ⧉ y, con un canal en marcha, al salir a inicio (`MainActivity.java`, `TvPlugin.java`).
 - Android TV: sale en el lanzador de la tele (banner propio) y no exige pantalla táctil.
+
+- Para probar las actualizaciones: `APP_VERSION` y `UPDATE_URL` (terminada en `/`) cambian, al compilar, la versión y el sitio de donde se descargan `android.json` y `TV-en-Directo.apk`.
 
 ### Emulador
 

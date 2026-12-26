@@ -24,6 +24,8 @@ import com.getcapacitor.BridgeWebViewClient;
 public class MainActivity extends BridgeActivity {
     /** Hay vídeo en marcha (lo dice la página con Tv.playing). */
     static volatile boolean playing;
+    /** La app, si está a la vista (también en ventana flotante). */
+    static volatile MainActivity visible;
     private View fullView;
     private WebChromeClient.CustomViewCallback fullCallback;
 
@@ -31,6 +33,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(AcePlugin.class);
         registerPlugin(TvPlugin.class);
+        registerPlugin(UpdatePlugin.class);
         super.onCreate(savedInstanceState);
         // Barras del sistema transparentes con iconos claros (la app es oscura)
         EdgeToEdge.enable(this,
@@ -126,6 +129,25 @@ public class MainActivity extends BridgeActivity {
     public void onPictureInPictureModeChanged(boolean on, Configuration newConfig) {
         super.onPictureInPictureModeChanged(on, newConfig);
         if (bridge != null) bridge.triggerWindowJSEvent("tvpip", "{\"on\":" + on + "}");
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        visible = this;
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        // Apagar la pantalla o cambiar un ajuste del sistema no es salir de la app
+        if (isChangingConfigurations() || !getSystemService(android.os.PowerManager.class).isInteractive()) return;
+        visible = null;
+        if (!playing) Updater.onExit(getApplicationContext());
+    }
+
+    void updateFailed() {
+        runOnUiThread(() -> bridge.triggerWindowJSEvent("tvupdatefail"));
     }
 
     @Override

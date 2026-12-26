@@ -8,6 +8,7 @@ const path = require("node:path");
 
 const root = path.join(__dirname, "..");
 const { removeNotice } = require("./apk-pending");
+const { apkManifest } = require("./apk-manifest");
 const { version, build } = require("../package.json");
 const { owner, repo } = build.publish[0];
 const tag = `v${version}`;
@@ -29,8 +30,13 @@ if (spawnSync("git", ["diff", "--quiet", tag], { cwd: root }).status !== 0)
   stop(`El código de esta carpeta no es el de ${tag}: guarda los cambios y ponte en esa versión`);
 
 if (process.argv.includes("--check")) { console.log(`Todo listo para subir el APK a ${tag}`); process.exit(0); }
+for (const v of ["UPDATE_URL", "APP_VERSION"]) delete process.env[v]; // solo para pruebas (scripts/android.js)
 execFileSync(process.execPath, [path.join(__dirname, "android.js")], { stdio: "inherit" });
-execFileSync("gh", ["release", "upload", tag, path.join(root, "dist", "TV-en-Directo.apk"), "--clobber", "--repo", slug], { stdio: "inherit" });
+const dist = (f) => path.join(root, "dist", f);
+fs.writeFileSync(dist("android.json"), JSON.stringify(apkManifest(version, fs.readFileSync(dist("TV-en-Directo.apk")))));
+// Primero el APK y luego android.json: los móviles no ven la versión hasta que está entera
+for (const f of ["TV-en-Directo.apk", "android.json"])
+  execFileSync("gh", ["release", "upload", tag, dist(f), "--clobber", "--repo", slug], { stdio: "inherit" });
 // Ya no está pendiente: fuera el aviso de la release
 const body = run("gh", ["release", "view", tag, "--repo", slug, "--json", "body", "--jq", ".body"]);
 const clean = removeNotice(body);
