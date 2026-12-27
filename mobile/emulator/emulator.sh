@@ -16,9 +16,10 @@ fi
 # Candados que deja un emulador cerrado de golpe (si no, se niega a arrancar)
 rm -rf $ANDROID_AVD_HOME/tv.avd/*.lock
 # Vídeo decodificado dentro de Android (el decodificador del anfitrión, por GPU,
-# cierra el emulador en Docker). Registro en /cache/emulator.log.
+# cierra el emulador en Docker). -gpu guest: con swiftshader_indirect se cerraba
+# a menudo con vídeo o webs pesadas. Registro en /cache/emulator.log.
 ( $ANDROID_HOME/emulator/emulator -avd tv -no-window -no-audio -no-boot-anim \
-  -gpu swiftshader_indirect -no-snapshot -accel on -feature -HardwareDecoder > /cache/emulator.log 2>&1
+  -gpu guest -no-snapshot -accel on -feature -HardwareDecoder > /cache/emulator.log 2>&1
   echo "emulador cerrado (código $?)" >> /cache/emulator.log ) &
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done

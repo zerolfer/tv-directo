@@ -3,6 +3,7 @@
 //   npm run emulator install    instala dist/TV-en-Directo.apk y abre la app
 //   npm run emulator shot [f]   captura de pantalla (por defecto dist/emulador.png)
 //   npm run emulator js "expr"  ejecuta JavaScript en la página de la app
+//   npm run emulator net         internet para la app sin wifi (que cierra el emulador)
 //   npm run emulator stop       lo apaga
 // Necesita KVM en Docker (Docker Desktop con WSL 2). Comparte el volumen del
 // SDK con la compilación (npm run android).
@@ -28,7 +29,7 @@ if (cmd === "start") {
   run(["build", "-q", "-t", "tvdirecto-android", path.join(root, "mobile")]);
   run(["build", "-q", "-t", "tvdirecto-emu", path.join(root, "mobile", "emulator")]);
   run([
-    "run", "-d", "--name", NAME, "--device", "/dev/kvm",
+    "run", "-d", "--name", NAME, "--device", "/dev/kvm", "--ulimit", "core=0", // si se cae, sin volcar sus 4 GB a disco
     "-v", `${root}:/work`,
     "-v", "tvdirecto-android-sdk:/opt/android-sdk",
     "-v", "tvdirecto-android-cache:/cache",
@@ -55,6 +56,10 @@ if (cmd === "start") {
   console.log(out);
 } else if (cmd === "js") {
   run(["exec", NAME, "node", "/work/mobile/emulator/cdp.js", process.argv.slice(3).join(" ")]);
+} else if (cmd === "net") {
+  run(["exec", "-d", NAME, "node", "/work/mobile/emulator/proxy.js"]);
+  adb("reverse", "tcp:3128", "tcp:3128");
+  adb("shell", "svc wifi disable; svc data disable; settings put global http_proxy 127.0.0.1:3128");
 } else if (cmd === "stop") {
   run(["rm", "-f", NAME]);
 } else {

@@ -17,7 +17,7 @@
 const ATRES_NOTE = "Emisión directa de Atresmedia, sin los anuncios del reproductor de atresplayer.";
 
 // App: reproductor oficial integrado. Web: enlace externo, sin transportar vídeo.
-const MEDIASET_NOTE = "App: reproductor integrado de Mediaset Infinity. Web: abre el directo en otra pestaña.";
+const MEDIASET_NOTE = "Apps: reproductor integrado de Mediaset Infinity. Web: abre el directo en otra pestaña.";
 function mediasetSources(id, slug = id) {
   // Estos directos propios reproducen sin cuenta tras responder a sus cookies.
   // Los demás accesos antiguos redirigen actualmente a Mediaset Infinity.
@@ -118,7 +118,7 @@ window.OVERRIDES = {
   tpa7: {
     name: "TPA7",
     logo: "assets/logos/tpa7.svg",
-    sources: [{ kind: "web", label: "rtpa.es", url: "https://www.rtpa.es/tpa-television" }],
+    sources: [{ kind: "web", label: "rtpa.es", url: "https://www.rtpa.es/tpa-television", externalOnWeb: true }],
     // La app busca el reproductor dentro de la web y lo amplía a toda la pantalla
     focus: "auto",
     note: "Desde la web de RTPA (solo emite allí).",
@@ -162,7 +162,7 @@ window.TDT_LIST_PROXY_WEB = "https://tv-directo.vercel.app/tdt/tv.json";
 
 // Versión que se enseña al entrar o salir de la sesión de edición. Se sube a la vez
 // que la de package.json (lo comprueba tests/version.test.js).
-window.APP_VERSION = "0.8.7";
+window.APP_VERSION = "0.8.8";
 
 // Canales añadidos y editados, comunes a todas las copias (api/channels.js).
 // La web publicada usa su propia /api/channels; la app de escritorio, esta.

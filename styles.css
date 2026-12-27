@@ -362,3 +362,8 @@ body.mini .player:hover .mini-bar { opacity: 1; }
 
 /* App de Android: la página llega hasta los bordes; dejamos sitio a las barras del sistema */
 body.android { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+
+/* Android: barra sobre la web oficial de un canal cuando pregunta algo */
+#web-ask { position: fixed; inset: 0 0 auto; z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(8px + var(--top, 0px)) 12px 8px; background: var(--panel); font-size: 14px; }
+#web-ask[hidden] { display: none; }
+#web-ask .btn { margin: 0; white-space: nowrap; }

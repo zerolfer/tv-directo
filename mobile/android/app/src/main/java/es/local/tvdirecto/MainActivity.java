@@ -28,6 +28,9 @@ public class MainActivity extends BridgeActivity {
     static volatile MainActivity visible;
     private View fullView;
     private WebChromeClient.CustomViewCallback fullCallback;
+    /** Web oficial del canal encima del hueco del vídeo. */
+    final WebTv webTv = new WebTv(this);
+    private boolean webFull;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,12 +46,16 @@ public class MainActivity extends BridgeActivity {
         if (Build.FINGERPRINT.contains("generic") || Build.HARDWARE.startsWith("ranchu")) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
+        Shield.init(this, () -> bridge.triggerWindowJSEvent("tvshield", TvPlugin.shieldState().toString()));
+        Shield.attach(bridge.getWebView());
         // Acestream: https://localhost/_ace/... va al motor Outpace (ver AceEngine)
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 WebResourceResponse r = AceEngine.proxy(request);
                 if (r == null) r = WebProxy.proxy(request);
+                // Anuncios y rastreo de los reproductores incrustados
+                if (r == null) r = Shield.check(Shield.referer(request), request);
                 return r != null ? r : super.shouldInterceptRequest(view, request);
             }
         });
@@ -70,19 +77,36 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private void showFull(View view, WebChromeClient.CustomViewCallback callback) {
+    void showFull(View view, WebChromeClient.CustomViewCallback callback) {
         if (fullView != null) { callback.onCustomViewHidden(); return; }
         fullView = view;
         fullCallback = callback;
         ((FrameLayout) getWindow().getDecorView()).addView(view,
             new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        bars.hide(WindowInsetsCompat.Type.systemBars());
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-        cutout(true); // también la zona de la cámara
+        immersive(true);
         view.setBackgroundColor(android.graphics.Color.BLACK);
         getWindow().getDecorView().setBackgroundColor(android.graphics.Color.BLACK);
+    }
+
+    /** Horizontal y sin barras del sistema, también en la zona de la cámara. */
+    private void immersive(boolean on) {
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (on) {
+            bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            bars.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            bars.show(WindowInsetsCompat.Type.systemBars());
+        }
+        setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        cutout(on);
+    }
+
+    /** Pantalla completa con la web oficial de un canal: la página deja solo el vídeo («tvfull»). */
+    void setWebFull(boolean on) {
+        if (webFull == on) return;
+        webFull = on;
+        immersive(on);
+        bridge.triggerWindowJSEvent("tvfull", "{\"on\":" + on + "}");
     }
 
     private void cutout(boolean use) {
@@ -94,19 +118,19 @@ public class MainActivity extends BridgeActivity {
         getWindow().setAttributes(lp);
     }
 
-    private void hideFull() {
+    void hideFull() {
         if (fullView == null) return;
         ((FrameLayout) getWindow().getDecorView()).removeView(fullView);
         fullView = null;
-        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).show(WindowInsetsCompat.Type.systemBars());
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-        cutout(false);
+        if (!webFull) immersive(false);
         if (fullCallback != null) { fullCallback.onCustomViewHidden(); fullCallback = null; }
     }
 
     @Override
     public void onBackPressed() {
         if (fullView != null) { hideFull(); return; }
+        if (webFull) { setWebFull(false); return; }
+        if (webTv.back()) return;
         super.onBackPressed();
     }
 
@@ -137,11 +161,13 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         visible = this;
+        webTv.resume();
     }
 
     @Override
     public void onStop() {
         super.onStop();
+        webTv.pause();
         // Apagar la pantalla o cambiar un ajuste del sistema no es salir de la app
         if (isChangingConfigurations() || !getSystemService(android.os.PowerManager.class).isInteractive()) return;
         visible = null;
@@ -155,6 +181,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         if (isFinishing()) AceEngine.stop();
+        webTv.close();
         super.onDestroy();
     }
 }

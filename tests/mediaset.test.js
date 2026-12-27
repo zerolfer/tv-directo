@@ -34,3 +34,11 @@ test('Telecinco y Cuatro usan sus directos propios en web y conservan Infinity e
     assert.equal(channel.sources[0].url, `https://www.mediasetinfinity.es/directo/${id}/`);
   }
 });
+
+test('TPA7 no se incrusta en la web: rtpa.es lo prohíbe', () => {
+  const context = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../channels.js'), 'utf8'), context);
+  const [source] = context.window.OVERRIDES.tpa7.sources;
+  assert.equal(source.kind, 'web');
+  assert.equal(source.externalOnWeb, true);
+});

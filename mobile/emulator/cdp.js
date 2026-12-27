@@ -13,7 +13,8 @@ execSync(`adb forward tcp:9222 localabstract:${sock}`);
 
 (async () => {
   const pages = await (await fetch("http://127.0.0.1:9222/json")).json();
-  const page = pages.find((p) => p.type === "page") || pages[0];
+  const own = (p) => p.url.startsWith("https://localhost"); // la app; WEB=1: la web oficial del canal (WebTv)
+  const page = pages.find((p) => p.type === "page" && own(p) === !process.env.WEB) || pages[0];
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   ws.onmessage = (m) => {
