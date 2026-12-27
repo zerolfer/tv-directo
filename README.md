@@ -35,8 +35,8 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 |---|---|
 | La 1, La 2, 24h | Emisión oficial de RTVE en abierto (HLS), reproducida con hls.js |
 | Antena 3, La Sexta | Emisión directa (HLS) que da la API pública de atresplayer, sin los anuncios de su reproductor. Si falla, el reproductor de atresplayer.com como segunda fuente |
-| Telecinco, Cuatro, FDF, Divinity, Energy, Be Mad, Boing | Web: aviso y enlace para abrir Mediaset Infinity en otra pestaña. App: reproductor oficial integrado |
-| TPA7 | Solo emite desde rtpa.es: la app carga esa web y amplía su reproductor a toda la pantalla |
+| Telecinco, Cuatro, FDF, Divinity, Energy, Be Mad, Boing | Web: aviso y enlace para abrir Mediaset Infinity en otra pestaña. Apps: reproductor oficial integrado |
+| TPA7 | Solo emite desde rtpa.es, que no se deja incrustar. Web: aviso y enlace. Apps: abren esa web y amplían su reproductor |
 | Streamers | Twitch (y YouTube como fuente alternativa). La app de escritorio marca quién está en directo |
 | Resto | Lista pública de [TDTChannels](https://github.com/LaQuay/TDTChannels) (solo emisiones oficiales), cargada al iniciar |
 
@@ -46,6 +46,7 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 - Los favoritos y el último canal visto se guardan en `localStorage`.
 - Si una emisión falla, se prueba la siguiente URL alternativa del canal.
 - Algunas emisiones solo se pueden ver desde España (GEO).
+- El botón de silencio también manda en Twitch y YouTube, y se entera si silencias desde su propio reproductor. En la web, los demás reproductores incrustados no aceptan órdenes y el botón sale desactivado; en las apps funciona con todos.
 - Atajos de teclado: ↑/↓ o RePág/AvPág cambiar canal · F pantalla completa · M silenciar · R recargar · A aviso fin de publi.
 
 ## Antena 3 y La Sexta: emisión directa
@@ -63,6 +64,7 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 - En la app se conserva el reproductor oficial integrado y el enfoque automático del vídeo. El dispositivo descarga el vídeo directamente del proveedor.
 - No existe una pasarela de vídeo de Mediaset en Vercel. Se ha eliminado `/api/mediaset` para evitar que el visionado consuma las cuotas de transferencia de Hobby.
 - `npm run web` arranca el servidor Node local en `http://localhost:8765`; las otras funciones de programación y catálogo siguen disponibles.
+- En la app de Android, con el escudo encendido las cookies se rechazan solas y el directo empieza sin anuncios. Con el escudo apagado (o si en 20 s no arranca) se deja toda la pantalla a la web de Mediaset para que contestes tú.
 - Comprobación del catálogo: `node --test tests/mediaset.test.js`.
 
 ### Configuración del despliegue
@@ -118,6 +120,7 @@ npm run android
 
 Deja el APK firmado en `dist/TV-en-Directo-<versión>.apk` y una copia `dist/TV-en-Directo.apk`, que es la que lleva cada release (la sube `npm run android:release`): la web la enlaza como `releases/latest/download/TV-en-Directo.apk` (aviso «Mejor en la app de Android», solo en navegadores de Android). La clave de firma se crea la primera vez en `%USERPROFILE%\.tvdirecto-android`, fuera del repositorio: **sin ella no se pueden publicar actualizaciones** que el móvil acepte encima de la app instalada.
 
+- Webs oficiales (Mediaset, TPA…): no se dejan incrustar en otra página, así que `WebTv.java` las abre en un navegador propio encima del hueco del vídeo; `app.js` («Webs oficiales en Android») le dice dónde ponerse y amplía su reproductor.
 - Acestream: Outpace para Android (arm64, armv7 y x86_64) va como `liboutpace.so`. La página pide `https://localhost/_ace/…` y la app lo pasa al motor (`AceEngine.java`), reescribiendo las listas HLS.
 - Guía, directos y lista de TDTChannels: `https://localhost/_web/…` → tv-directo.vercel.app desde la propia app (`WebProxy.java`), sin depender de CORS.
 - Pantalla completa nativa (horizontal, sin barras; se sale con «atrás») y ventana flotante del sistema: botón ⧉ y, con un canal en marcha, al salir a inicio (`MainActivity.java`, `TvPlugin.java`).
@@ -180,9 +183,10 @@ A pantalla completa (Android), deslizar el dedo hacia arriba sobre el vídeo pas
 
 ## Escudo (bloqueador integrado)
 
-Solo en la app de escritorio. Es el botón 🛡 de arriba a la izquierda: muestra cuántas peticiones lleva bloqueadas y al pulsarlo se activa o desactiva.
+En las apps de escritorio y de Android. Es el botón 🛡 junto a «TV en Directo»: muestra cuántas peticiones lleva bloqueadas y al pulsarlo se activa o desactiva.
 
-- Usa [Ghostery adblocker](https://github.com/ghostery/adblocker) con las listas completas: anuncios, rastreadores y avisos de cookies (EasyList, EasyPrivacy, uBlock annoyances). Las listas se guardan en caché y se renuevan cada 3 días.
+- **Android** (`Shield.java` y `assets/shield.js`): corta los dominios de anuncios y rastreo de EasyList y EasyPrivacy (se descargan y se renuevan cada 3 días), oculta los mismos avisos de cookies y quita los anuncios de los datos del reproductor de YouTube. Actúa en las webs oficiales y en los reproductores incrustados, nunca en lo que pide la propia app. Los anuncios de Twitch van dentro del propio vídeo y no se pueden cortar así.
+- **Escritorio**: usa [Ghostery adblocker](https://github.com/ghostery/adblocker) con las listas completas: anuncios, rastreadores y avisos de cookies (EasyList, EasyPrivacy, uBlock annoyances). Las listas se guardan en caché y se renuevan cada 3 días.
 - Además, un CSS propio (`electron/shield.js`) oculta los avisos de cookies más comunes (Didomi, OneTrust, Sourcepoint…) y devuelve el scroll a la página.
 - **Atresplayer**: si se bloquea su publicidad, detecta el bloqueador y se niega a emitir. Por eso en `atresplayer.com` el escudo deja pasar los anuncios (`ADS_ALLOWED`), pero sigue ocultando el aviso de cookies.
 

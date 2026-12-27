@@ -45,7 +45,7 @@
     ...c,
     group: "principales",
     sources: desktop ? c.sources : c.sources.filter((s) => !s.desktopOnly).map((s) =>
-      s.externalUrl ? { ...s, url: s.externalUrl, label: s.externalLabel || s.label } : s),
+      s.externalUrl && !android ? { ...s, url: s.externalUrl, label: s.externalLabel || s.label } : s),
   }));
   let channels = base;
   let regions = [];
@@ -57,6 +57,9 @@
   let sourceIdx = 0;
   let hls = null;
   let muted = false;
+  let ext = null; // Twitch o YouTube incrustado: { muted, sent } (ver «Silencio de Twitch…»)
+  let webTv = null; // web oficial en Android (ver «Webs oficiales en Android»)
+  const TWITCH_NS = "twitch-embed-player-proxy";
   let adPlaying = false; // anuncio de la web en curso (atresplayer)
   let adStart = 0;
   let adEndTimer = null;
@@ -102,9 +105,16 @@
     setupShield();
   }
 
+  let shieldOn = false; // el escudo está en marcha (Android: ver openWebTv)
   async function setupShield() {
     const btn = $("#shield-btn");
+    const shield = desktop ? window.tvApp.shield : {
+      get: () => Tv().shield({}),
+      set: (on) => Tv().shield({ on }),
+      onChange: (fn) => window.addEventListener("tvshield", (e) => fn({ enabled: e.enabled, lists: e.lists, blocked: e.blocked })),
+    };
     const paint = (s) => {
+      shieldOn = s.enabled;
       btn.hidden = false;
       btn.classList.toggle("off", !s.enabled);
       $("#shield-count").textContent = s.blocked > 999 ? "999+" : s.blocked;
@@ -112,13 +122,14 @@
         ? `Bloqueando anuncios, rastreadores y avisos de cookies${s.lists ? "" : " (solo avisos: listas no disponibles)"}`
         : "Escudo desactivado";
     };
-    let state = await window.tvApp.shield.get();
+    let state = await shield.get();
     paint(state);
-    window.tvApp.shield.onChange((s) => { state = s; paint(s); });
+    shield.onChange((s) => { state = s; paint(s); });
     btn.addEventListener("click", async () => {
-      state = await window.tvApp.shield.set(!state.enabled);
+      state = await shield.set(!state.enabled);
       paint(state);
-      if (current && currentSource()?.kind !== "hls") frame.reload?.();
+      if (!current || currentSource()?.kind === "hls") return;
+      if (android) reloadChannel(); else frame.reload?.();
     });
   }
 
@@ -152,7 +163,9 @@
         const p = node.parentElement;
         if (!p) break;
         for (const sib of p.children) {
-          if (sib !== node && !/^(SCRIPT|STYLE|LINK)$/.test(sib.tagName)) sib.style.setProperty("display", "none", "important");
+          if (sib === node || /^(SCRIPT|STYLE|LINK)$/.test(sib.tagName)) continue;
+          sib.style.setProperty("display", "none", "important");
+          sib.setAttribute("data-tv-hide", "");
         }
         if (p !== document.body) {
           p.style.setProperty("transform", "none", "important");
@@ -161,6 +174,7 @@
         }
       }
       const st = document.createElement("style");
+      st.setAttribute("data-tv-hide", "");
       st.textContent =
         "[data-tv-focus]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483646!important;background:#000!important;margin:0!important;border-radius:0!important}" +
         "[data-tv-focus] video{width:100%!important;height:100%!important;object-fit:contain!important}" +
@@ -214,9 +228,9 @@
 
   function youtubeEmbed(url) {
     const ch = url.match(/channel\/(UC[\w-]+)/);
-    if (ch) return `https://www.youtube.com/embed/live_stream?channel=${ch[1]}&autoplay=1`;
+    if (ch) return `https://www.youtube.com/embed/live_stream?channel=${ch[1]}&autoplay=1&enablejsapi=1`;
     const live = url.match(/youtube\.com\/(?:live|embed)\/([\w-]+)/) || url.match(/youtu\.be\/([\w-]+)/) || url.match(/[?&]v=([\w-]+)/);
-    if (live) return `https://www.youtube.com/embed/${live[1]}?autoplay=1`;
+    if (live) return `https://www.youtube.com/embed/${live[1]}?autoplay=1&enablejsapi=1`;
     return null;
   }
 
@@ -490,7 +504,7 @@
     // Selector de fuente cuando hay varias (p. ej. Twitch / YouTube)
     const labels = current.sources.map((s, i) => s.label + (current.sources.filter((x) => x.label === s.label).length > 1 ? ` ${i + 1}` : ""));
     sourcesEl.innerHTML =
-      current.sources.length > 1 || (!desktop && current.sources.some((s) => s.externalOnWeb))
+      current.sources.length > 1 || (!desktop && !android && current.sources.some((s) => s.externalOnWeb))
         ? labels.map((l, i) => `<button class="src ${i === sourceIdx ? "on" : ""}" data-src="${i}">${esc(l)}</button>`).join("")
         : "";
   }
@@ -503,6 +517,8 @@
 
   function stop() {
     if (hls) { hls.destroy(); hls = null; }
+    ext = null;
+    closeWebTv();
     video.pause();
     video.removeAttribute("src");
     video.load();
@@ -527,6 +543,11 @@
   }
 
   function playSource() {
+    startSource();
+    applyMute();
+  }
+
+  function startSource() {
     const c = current;
     const s = currentSource();
     updateNow();
@@ -546,12 +567,13 @@
       else playHls(c, s.url);
     } else {
       video.hidden = true;
+      if (android && s.kind === "web") { frame.hidden = true; openWebTv(c, s); return; }
       frame.hidden = false;
       if (!desktop && s.externalOnWeb) {
-        // Mediaset prohíbe expresamente incrustar su web en dominios externos.
+        // Mediaset y RTPA no dejan incrustar su web en otros dominios.
         frame.hidden = true;
         showOverlay(`<p>Para ver <b>${esc(c.name)}</b>, abre ${esc(s.label)} en otra pestaña.</p>
-          <p class="small">Este canal no permite reproducirse dentro de otras webs. En la app de escritorio puedes verlo aquí mismo.</p>
+          <p class="small">Este canal no permite reproducirse dentro de otras webs. En las apps de ordenador y de Android puedes verlo aquí mismo.</p>
           <a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Abrir web oficial ↗</a>`);
         return;
       }
@@ -969,13 +991,181 @@
   function applyMute() {
     video.muted = muted;
     if (desktop) { try { frame.setAudioMuted(muted || adPlaying); } catch {} }
-    const b = $("#mute-btn");
-    b.querySelector(".ico").textContent = muted ? "🔇" : "🔊";
-    b.querySelector(".lbl").textContent = muted ? "Activar sonido" : "Silenciar";
-    b.classList.toggle("on", muted);
+    else {
+      extMute();
+      // App de Android: la web oficial y los reproductores que no aceptan órdenes
+      if (android) window.Capacitor.Plugins.Tv.mute({ on: muted, page: muted && isFrame() && !extKind() }).catch(() => {});
+    }
+    paintMute();
     if (casting) castMute(muted);
   }
-  function toggleMute() { muted = !muted; applyMute(); }
+  function paintMute() {
+    const b = $("#mute-btn");
+    const on = ext?.muted ?? muted;
+    b.querySelector(".ico").textContent = on ? "🔇" : "🔊";
+    b.querySelector(".lbl").textContent = on ? "Activar sonido" : "Silenciar";
+    b.classList.toggle("on", on);
+    // En la web, a los demás reproductores incrustados no se les puede mandar nada
+    b.disabled = !desktop && !android && !casting && isFrame() && !extKind();
+    b.title = b.disabled ? "Este canal solo se silencia desde su propio reproductor" : "Silenciar (M)";
+  }
+  function toggleMute() {
+    if ($("#mute-btn").disabled) return;
+    muted = !(ext?.muted ?? muted);
+    applyMute();
+  }
+
+  // ---- Silencio de Twitch y YouTube incrustados (web y Android) ----
+  // Son páginas de otros: se les manda y dicen cómo están con mensajes, los mismos
+  // que usan sus propias bibliotecas (Twitch Embed y la API de iframes de YouTube).
+  // ext.muted: lo que ha dicho el reproductor (null hasta que contesta)
+  const isFrame = () => !!current && !frame.hidden && currentSource()?.kind !== "hls";
+  function extKind() {
+    if (desktop || !isFrame()) return null;
+    const s = currentSource();
+    return s.twitch ? "twitch" : s.yt ? "youtube" : null;
+  }
+  function extSend(m) { frame.contentWindow?.postMessage(m, "*"); }
+  function extMute() {
+    const k = extKind();
+    if (!k || !ext || ext.muted === null || ext.muted === muted) return;
+    ext.muted = muted;
+    ext.sent = Date.now();
+    if (k === "twitch") extSend({ eventName: 10, params: muted, namespace: TWITCH_NS }); // 10 = SetMuted
+    else extSend(JSON.stringify({ event: "command", func: muted ? "mute" : "unMute", args: [] }));
+  }
+  function onExtMuted(m) {
+    if (!ext) ext = { muted: null, sent: 0 };
+    if (ext.muted === null) {
+      // Primera noticia: puede haber empezado en silencio porque el navegador no
+      // deja sonar sin un toque; se enseña, pero no cambia lo que tú habías elegido
+      ext.muted = m;
+      if (muted) extMute();
+    } else if (m !== ext.muted && Date.now() - ext.sent > 1000) {
+      ext.muted = m; // con el botón del propio reproductor
+      muted = m;
+    }
+    paintMute();
+  }
+  if (!desktop) {
+    window.addEventListener("message", (e) => {
+      const k = extKind();
+      if (!k || e.source !== frame.contentWindow) return;
+      let d = e.data;
+      if (k === "twitch") {
+        if (d?.namespace === TWITCH_NS && d.eventName === "UPDATE_STATE" && typeof d.params?.muted === "boolean") onExtMuted(d.params.muted);
+        return;
+      }
+      try { d = JSON.parse(d); } catch { return; }
+      if (typeof d?.info?.muted === "boolean") onExtMuted(d.info.muted);
+    });
+    // YouTube no dice nada hasta que se le pide, y solo cuando ya ha cargado
+    setInterval(() => {
+      if (extKind() === "youtube" && !ext) extSend(JSON.stringify({ event: "listening", id: 1, channel: "widget" }));
+    }, 1000);
+  }
+
+  // ---- Webs oficiales en Android ----
+  // TPA, Mediaset… no se dejan incrustar en otra página: la app las abre en un
+  // navegador propio encima del hueco del vídeo (ver WebTv.java).
+  // webTv.state: wait (cargando), ask (la web pregunta algo y se le deja toda la
+  // pantalla para contestar), ok (reproduciendo) o error.
+  const Tv = () => window.Capacitor.Plugins.Tv;
+  // Se ejecuta dentro de la web. Mediaset (aviso de cookies de Didomi) no da el
+  // directo hasta que se contesta. Con el escudo se rechazan solas y, como tampoco pasan
+  // sus anuncios, el directo empieza igual (el muro de la suscripción queda detrás del
+  // vídeo ampliado). Sin escudo, o si en 20 s no arranca, contesta el usuario.
+  function webTvProbe(shield) {
+    const v = [...document.querySelectorAll("video")].sort((a, b) => b.clientWidth - a.clientWidth)[0];
+    const muted = v ? v.muted : null;
+    let state = v && v.clientWidth && v.readyState >= 2 ? "ok" : "wait";
+    if (/(^|\.)mediasetinfinity\.es$/.test(location.hostname)) {
+      const D = window.Didomi;
+      const asks = !!D?.isReady?.() && D.shouldConsentBeCollected();
+      if (shield) {
+        if (asks) D.setUserDisagreeToAll();
+        const since = (window.__tvSince ??= Date.now());
+        if (state !== "ok" && Date.now() - since > 20000) state = "ask";
+        return { state, muted };
+      }
+      const focused = document.querySelector("[data-tv-focus]");
+      const wall = [...document.querySelectorAll("button, a")].some((b) => /^aceptar y navegar$/i.test(b.textContent.trim()) && (focused || b.offsetWidth));
+      // Pregunta con el reproductor ya ampliado (focusScript): se deja la página como estaba
+      if (wall && focused) {
+        focused.removeAttribute("data-tv-focus");
+        for (const e of document.querySelectorAll("[data-tv-hide]")) {
+          if (e.tagName === "STYLE") e.remove();
+          else { e.style.removeProperty("display"); e.removeAttribute("data-tv-hide"); }
+        }
+      }
+      if (wall || !/^\/directo\//.test(location.pathname) || asks) state = "ask";
+    }
+    return { state, muted };
+  }
+  function openWebTv(c, s) {
+    webTv = { state: "wait", box: "" };
+    showOverlay(`<div class="spinner"></div><p class="small">Abriendo la web de ${esc(c.name)}…</p>`);
+    Tv().webOpen({ url: s.url, probe: `(${webTvProbe})(${shieldOn})`, script: `(${focusScript})(${JSON.stringify(c.focus || "auto")})`, muted }).catch(() => {});
+    setWebTv("wait");
+  }
+  function setWebTv(state) {
+    webTv.state = state;
+    clearTimeout(webTv.timer);
+    // Si en 25 s no se sabe si hay vídeo, se enseña la web tal cual
+    if (state === "wait") webTv.timer = setTimeout(() => setWebTv("ok"), 25000);
+    if (state === "ok") showOverlay("");
+    paintWebTv();
+  }
+  function closeWebTv() {
+    if (!webTv) return;
+    clearTimeout(webTv.timer);
+    webTv = null;
+    $("#web-ask").hidden = true;
+    Tv().webClose().catch(() => {});
+  }
+  function paintWebTv() {
+    if (!webTv) return;
+    const r = $("#player").getBoundingClientRect(), k = devicePixelRatio;
+    const ask = webTv.state === "ask", bar = $("#web-ask");
+    bar.hidden = !ask;
+    const top = ask ? bar.getBoundingClientRect().bottom : r.top;
+    const b = {
+      x: Math.round((ask ? 0 : r.left) * k), y: Math.round(top * k),
+      w: Math.round((ask ? innerWidth : r.width) * k), h: Math.round((ask ? innerHeight - top : r.height) * k),
+      show: (ask || webTv.state === "ok") && !document.querySelector("dialog[open]"),
+    };
+    const key = JSON.stringify(b);
+    if (key === webTv.box) return;
+    webTv.box = key;
+    Tv().webBox(b).catch(() => {});
+  }
+  // Sin contestar a lo que pregunta la web: se cierra y se vuelve a los canales
+  function leaveWebTv() {
+    closeWebTv();
+    showOverlay(`<p><b>${esc(current.name)}</b> no da el directo sin contestar a su aviso.</p><button class="btn" id="web-retry">Volver a abrirlo</button>`);
+    $("#web-retry").onclick = reloadChannel;
+  }
+  if (android) {
+    setupShield().catch(() => {});
+    $("#web-ask button").onclick = leaveWebTv;
+    window.addEventListener("tvweb", (e) => {
+      if (!webTv) return;
+      if (e.state === "leave") return leaveWebTv();
+      if (typeof e.muted === "boolean") { muted = e.muted; applyMute(); return; }
+      if (e.state === "ask") $("#web-ask span").textContent = `La web de ${current.name} pregunta:`;
+      setWebTv(e.state);
+      if (e.state === "error") {
+        const c = current;
+        showOverlay(`<p>No se ha podido abrir la web de <b>${esc(c.name)}</b>.</p>
+          <a class="btn" href="${esc(currentSource().url)}" target="_blank" rel="noopener">Abrir web oficial ↗</a>`);
+      }
+    });
+    window.addEventListener("tvfull", (e) => document.body.classList.toggle("pip", !!e.on));
+    window.addEventListener("scroll", paintWebTv, { passive: true });
+    window.addEventListener("resize", paintWebTv);
+    new ResizeObserver(paintWebTv).observe($("#player"));
+    setInterval(paintWebTv, 300); // formularios abiertos, giros…
+  }
 
   // Durante los anuncios de la web: pantalla «Publicidad» y sin sonido.
   // Al terminar se quita y el sonido vuelve como estaba.
@@ -1175,6 +1365,7 @@
   const touch = matchMedia("(pointer: coarse)").matches;
   function toggleFull() {
     if (document.fullscreenElement) { document.exitFullscreen(); return; }
+    if (webTv) { Tv().webFull({ on: true }).catch(() => {}); return; }
     if (!touch) { $(".stage").requestFullscreen?.(); return; }
     const player = $("#player");
     if (player.requestFullscreen) {
@@ -1373,7 +1564,7 @@
     const frame = $("#frame");
     let was = null;
     const tell = () => {
-      const on = (!video.hidden && !video.paused) || !frame.hidden;
+      const on = (!video.hidden && !video.paused) || !frame.hidden || webTv?.state === "ok";
       if (on !== was) { was = on; window.Capacitor.Plugins.Tv.playing({ on }).catch(() => {}); }
     };
     for (const ev of ["playing", "pause", "emptied", "ended"]) video.addEventListener(ev, tell);
