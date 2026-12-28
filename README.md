@@ -49,6 +49,22 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 - El botón de silencio también manda en Twitch y YouTube, y se entera si silencias desde su propio reproductor. En la web, los demás reproductores incrustados no aceptan órdenes y el botón sale desactivado; en las apps funciona con todos.
 - Atajos de teclado: ↑/↓ o RePág/AvPág cambiar canal · F pantalla completa · M silenciar · R recargar · A aviso fin de publi.
 
+## Diferencias entre versiones
+
+Las tres versiones (ordenador, Android y web) hacen lo mismo, y así tiene que seguir (norma principal de [AGENTS.md](AGENTS.md)). Solo se diferencian en esto:
+
+| | Ordenador | Android | Web | Por qué |
+|---|---|---|---|---|
+| Mediaset y TPA | Dentro | Dentro | Enlace a su web | Sus webs no se dejan incrustar en otra página |
+| atresplayer como segunda fuente, su pantalla «Publicidad» y el aviso al acabar | Sí | Sí | No | Incrustado en una web pone un muro de cookies que no se puede cerrar. Antena 3 y La Sexta se ven igual por la emisión directa |
+| Bloqueador 🛡 | Listas completas (Ghostery) | EasyList y EasyPrivacy por dominios, y EasyList Cookie en las webs que se abren enteras | No | Una página no puede tocar lo que cargan los reproductores de otros; Ghostery no funciona en Android |
+| Acestream | Sí | Sí | No | El navegador no deja conectar con esa red |
+| Silencio | Todos | Todos | Nuestro reproductor, Twitch y YouTube | Los demás reproductores incrustados no aceptan órdenes |
+| Recargar solo un canal parado y detectar el vídeo al probar un canal | Todos | Todos | Nuestro reproductor, Twitch y YouTube | Los demás no cuentan cómo van |
+| Ventana flotante | Todos | Todos | Nuestro reproductor y, en Chrome y Edge de ordenador, también los incrustados | Los demás navegadores no lo permiten |
+| Enviar a la tele | Sí | Sí | Chrome y Edge | Los demás navegadores no traen Google Cast |
+| Atajos de teclado / gestos a pantalla completa | Teclado | Gestos | Los dos | Propio de cada aparato |
+
 ## Antena 3 y La Sexta: emisión directa
 
 - Al poner el canal, la app pide a `api.atresplayer.com/player/v1/live/<id>` el enlace de la emisión y usa la variante HLS normal (no la `ssai`, que lleva anuncios insertados). Los ids están en `channels.js` (campo `atres`).
@@ -120,7 +136,8 @@ npm run android
 
 Deja el APK firmado en `dist/TV-en-Directo-<versión>.apk` y una copia `dist/TV-en-Directo.apk`, que es la que lleva cada release (la sube `npm run android:release`): la web la enlaza como `releases/latest/download/TV-en-Directo.apk` (aviso «Mejor en la app de Android», solo en navegadores de Android). La clave de firma se crea la primera vez en `%USERPROFILE%\.tvdirecto-android`, fuera del repositorio: **sin ella no se pueden publicar actualizaciones** que el móvil acepte encima de la app instalada.
 
-- Webs oficiales (Mediaset, TPA…): no se dejan incrustar en otra página, así que `WebTv.java` las abre en un navegador propio encima del hueco del vídeo; `app.js` («Webs oficiales en Android») le dice dónde ponerse y amplía su reproductor.
+- Webs oficiales (Mediaset, TPA, atresplayer…): no se dejan incrustar en otra página, así que `WebTv.java` las abre en un navegador propio encima del hueco del vídeo; `app.js` («Webs oficiales en Android») le dice dónde ponerse y amplía su reproductor. Puede haber varias a la vez: la del canal, la que se vigila durante su publicidad y la que se prueba al añadir un canal.
+- `assets/watch.js`, dentro de cada reproductor incrustado, cuenta a la app cómo va el vídeo (para recargarlo si se para).
 - Acestream: Outpace para Android (arm64, armv7 y x86_64) va como `liboutpace.so`. La página pide `https://localhost/_ace/…` y la app lo pasa al motor (`AceEngine.java`), reescribiendo las listas HLS.
 - Guía, directos y lista de TDTChannels: `https://localhost/_web/…` → tv-directo.vercel.app desde la propia app (`WebProxy.java`), sin depender de CORS.
 - Pantalla completa nativa (horizontal, sin barras; se sale con «atrás») y ventana flotante del sistema: botón ⧉ y, con un canal en marcha, al salir a inicio (`MainActivity.java`, `TvPlugin.java`).
@@ -143,12 +160,14 @@ npm run emulator
 Botón «Tele» (sale si hay un Chromecast o Google TV en la red y el canal va con el reproductor propio). La tele abre el enlace del directo ella misma y el PC o el móvil se queda de mando: ▲ ▼ y la lista cambian el canal de la tele, 🔊 la silencia y «Dejar de enviar» lo devuelve. Twitch, YouTube y las webs oficiales no se pueden enviar (no dan un enlace que la tele pueda abrir).
 
 - Web: SDK de Google Cast; funciona en Chrome y Edge. En Brave hay que activar «Media Router» en `brave://settings/extensions`.
-- App: Electron no trae Cast. `electron/cast.js` busca los Chromecast por mDNS (`bonjour-service`) y les habla con castv2 (`castv2-client`; su `protobufjs` se fuerza a 7.6.6 con `overrides` por fallos de seguridad del 6.x). Con varias teles sale una lista para elegir. Windows puede pedir permiso en el cortafuegos la primera vez.
+- App de Android: el SDK de Google no funciona dentro de una WebView, así que `Cast.java` busca los Chromecast (NSD) y les habla con su protocolo, igual que el escritorio. Si se corta (móvil bloqueado, wifi…), la tele sigue sola y la app retoma el mando al volver. Desde Android 17 hay que dar permiso para buscar aparatos en la red: se pide al pulsar «Tele».
+- Prueba en el emulador, que no ve la red de casa: `mobile/emulator/tele.js` simula un Chromecast (instrucciones dentro).
+- App de escritorio: Electron no trae Cast. `electron/cast.js` busca los Chromecast por mDNS (`bonjour-service`) y les habla con castv2 (`castv2-client`; su `protobufjs` se fuerza a 7.6.6 con `overrides` por fallos de seguridad del 6.x). Con varias teles sale una lista para elegir. Windows puede pedir permiso en el cortafuegos la primera vez.
 - Prueba sin tele: `TV_CAST_FAKE=1` simula dos Chromecast y escribe en la consola lo que les mandaría.
 
 ## Ventana flotante
 
-Botón «⧉ Flotante» o tecla P. En la app de escritorio, la propia ventana se queda en solo el vídeo (480×270, abajo a la derecha, siempre encima de las demás); se puede mover y cambiar de tamaño, y todo sigue funcionando (bloqueador, «Publicidad», atajos). Su barra de título dice el canal y lo que echan. Para volver: ⤢ en la esquina, Esc o P; la siguiente vez, la flotante sale donde la dejaste. En la web es la imagen en imagen del navegador, y solo con los canales del reproductor propio (el botón no sale en los demás ni en navegadores que no la tienen, como Chrome en el móvil). En la app de Android es la ventana flotante del sistema, con cualquier canal.
+Botón «⧉ Flotante» o tecla P. En la app de escritorio, la propia ventana se queda en solo el vídeo (480×270, abajo a la derecha, siempre encima de las demás); se puede mover y cambiar de tamaño, y todo sigue funcionando (bloqueador, «Publicidad», atajos). Su barra de título dice el canal y lo que echan. Para volver: ⤢ en la esquina, Esc o P; la siguiente vez, la flotante sale donde la dejaste. En la web es la imagen en imagen del navegador; con Twitch, YouTube y los demás incrustados, en Chrome y Edge de ordenador se abre una ventana con su reproductor, que se carga de nuevo. El botón no sale donde no se puede (p. ej. Chrome en el móvil). En la app de Android es la ventana flotante del sistema, con cualquier canal.
 
 ## Si se va internet
 
@@ -185,7 +204,7 @@ A pantalla completa (Android), deslizar el dedo hacia arriba sobre el vídeo pas
 
 En las apps de escritorio y de Android. Es el botón 🛡 junto a «TV en Directo»: muestra cuántas peticiones lleva bloqueadas y al pulsarlo se activa o desactiva.
 
-- **Android** (`Shield.java` y `assets/shield.js`): corta los dominios de anuncios y rastreo de EasyList y EasyPrivacy (se descargan y se renuevan cada 3 días), oculta los mismos avisos de cookies y quita los anuncios de los datos del reproductor de YouTube. Actúa en las webs oficiales y en los reproductores incrustados, nunca en lo que pide la propia app. Los anuncios de Twitch van dentro del propio vídeo y no se pueden cortar así.
+- **Android** (`Shield.java` y `assets/shield.js`): corta los dominios de anuncios y rastreo de EasyList y EasyPrivacy (se descargan y se renuevan cada 3 días), oculta los mismos avisos de cookies (en las webs que abre enteras, también los de EasyList Cookie) y quita los anuncios de los datos del reproductor de YouTube. Actúa en las webs oficiales y en los reproductores incrustados, nunca en lo que pide la propia app. Los anuncios de Twitch van dentro del propio vídeo y no se pueden cortar así.
 - **Escritorio**: usa [Ghostery adblocker](https://github.com/ghostery/adblocker) con las listas completas: anuncios, rastreadores y avisos de cookies (EasyList, EasyPrivacy, uBlock annoyances). Las listas se guardan en caché y se renuevan cada 3 días.
 - Además, un CSS propio (`electron/shield.js`) oculta los avisos de cookies más comunes (Didomi, OneTrust, Sourcepoint…) y devuelve el scroll a la página.
 - **Atresplayer**: si se bloquea su publicidad, detecta el bloqueador y se niega a emitir. Por eso en `atresplayer.com` el escudo deja pasar los anuncios (`ADS_ALLOWED`), pero sigue ocultando el aviso de cookies.
@@ -196,15 +215,15 @@ Prueba automática de un canal (guarda capturas en la carpeta temporal):
 $env:TV_SMOKE="antena3"; npx electron .
 ```
 
-## Publicidad de atresplayer (app de escritorio)
+## Publicidad de atresplayer (apps)
 
 Solo cuando Antena 3 o La Sexta van por el reproductor de atresplayer (segunda fuente).
 
 
 - Durante los anuncios que mete atresplayer, el vídeo se tapa con una pantalla «Publicidad» y se silencia. Al terminar se quita sola.
 - **Cambiar de canal durante la publicidad**: el canal que dejas sigue cargado en segundo plano (invisible y en silencio) y arriba del vídeo aparece «Antena 3 en publicidad». Cuando su publicidad termina, cambia a «Antena 3 ha vuelto · Volver»; al volver, el canal aparece al instante sin recargar. Se vigila como mucho 15 minutos, y 3 minutos más tras volver de la publicidad.
-- **Aviso** (botón 🔔 o tecla A, o «Avisarme» en el aviso flotante): solo se puede poner durante la publicidad y vale para ese corte; no se guarda de una vez para otra. Al acabar suena un aviso y, si no estás mirando la app, sale una notificación de Windows; al pulsarla vuelves al canal.
+- **Aviso** (botón 🔔 o tecla A, o «Avisarme» en el aviso flotante): solo se puede poner durante la publicidad y vale para ese corte; no se guarda de una vez para otra. Al acabar suena un aviso y, si no estás mirando la app, sale una notificación de Windows o de Android; al pulsarla vuelves al canal. En el móvil el botón 🔔 solo sale en atresplayer, para no quitar sitio.
 
 ## Vigilante de emisiones web
 
-En los canales que van por reproductor web (YouTube, Twitch, atresplayer…), la app comprueba cada 10 s que el vídeo avanza. Si lleva unos 30 s parado o en error (sin que lo hayas pausado tú ni sea publicidad), recarga el canal sola, como mucho una vez por minuto y hasta 5 veces seguidas.
+En los canales que van por reproductor web (YouTube, Twitch, atresplayer…), se comprueba cada 10 s que el vídeo avanza (en la web, solo con Twitch y YouTube). Si lleva unos 30 s parado o en error (sin que lo hayas pausado tú ni sea publicidad), recarga el canal sola, como mucho una vez por minuto y hasta 5 veces seguidas.

@@ -31,12 +31,15 @@ import org.json.JSONTokener;
  * La página (app.js, «Webs oficiales en Android») dice dónde ponerlo y qué ejecutar
  * dentro: `probe` mira cómo va y `script` amplía el reproductor. El evento «tvweb»
  * le cuenta el estado: wait (cargando), ask (la web pregunta algo, p. ej. por las
- * cookies: contesta el usuario), ok (reproduciendo) o error.
+ * cookies: contesta el usuario), ok (reproduciendo) o error; y si hay publicidad (ad).
+ * Puede haber varias a la vez (MainActivity.webs): «main», la del canal; «bg», la que
+ * se vigila durante su publicidad; y «test», la que se prueba al añadir un canal.
  * Todo en el hilo de la interfaz.
  */
 final class WebTv {
     private static final long TICK = 700;
     private final MainActivity act;
+    String id;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView web;
     private String host = "";
@@ -47,10 +50,9 @@ final class WebTv {
     private String state;
     private boolean muted;
     private Boolean pageMuted;
+    private boolean ad;
 
-    WebTv(MainActivity act) { this.act = act; }
-
-    boolean isOpen() { return web != null; }
+    WebTv(MainActivity act, String id) { this.act = act; this.id = id; }
 
     @SuppressLint("SetJavaScriptEnabled")
     void open(String url, String probe, String script, boolean muted) {
@@ -60,6 +62,7 @@ final class WebTv {
         this.muted = muted;
         state = "wait";
         pageMuted = null;
+        ad = false;
         page = Uri.parse(url).getHost();
         host = site(page);
         web = new WebView(act);
@@ -128,6 +131,12 @@ final class WebTv {
         return true;
     }
 
+    /** Resultado (JSON) de ejecutar algo en la página, o null si no se puede. */
+    void eval(String js, java.util.function.Consumer<String> done) {
+        if (web == null) done.accept(null);
+        else web.evaluateJavascript(js, done::accept);
+    }
+
     void pause() { if (web != null) web.onPause(); }
 
     void resume() { if (web != null) web.onResume(); }
@@ -151,6 +160,10 @@ final class WebTv {
             String s = p.getString("state");
             // Un parón del vídeo no lo quita de la vista
             if (!("wait".equals(s) && "ok".equals(state))) setState(s);
+            if (p.optBoolean("ad") != ad) {
+                ad = !ad;
+                emit("\"ad\":" + ad);
+            }
             if (p.isNull("muted")) return;
             boolean m = p.getBoolean("muted");
             // Silenciado o activado con el botón de la propia web
@@ -169,7 +182,7 @@ final class WebTv {
     }
 
     private void emit(String fields) {
-        act.getBridge().triggerWindowJSEvent("tvweb", "{" + fields + "}");
+        act.getBridge().triggerWindowJSEvent("tvweb", "{\"id\":\"" + id + "\"," + fields + "}");
     }
 
     /** ejemplo.es de www.ejemplo.es */
@@ -189,6 +202,13 @@ final class WebTv {
         public void onPageStarted(WebView v, String url, Bitmap icon) {
             String h = Uri.parse(url).getHost();
             if (v == web && h != null) page = h;
+        }
+
+        // En cuanto la página nueva empieza a pintarse
+        @Override
+        public void onPageCommitVisible(WebView v, String url) {
+            String css = v == web ? Shield.cookies(Uri.parse(url).getHost()) : null;
+            if (css != null) v.evaluateJavascript(css, null);
         }
 
         @Override

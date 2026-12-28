@@ -147,6 +147,7 @@ body.reordering, body.reordering * { cursor: grabbing !important; }
 /* Aviso flotante sobre el vídeo («X en publicidad» / «X ha vuelto») */
 .watch-pill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px; border-radius: 999px; background: rgba(13, 15, 20, .88); border: 1px solid #2a3142; color: var(--text); font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.4); backdrop-filter: blur(6px); }
 .watch-pill[hidden] { display: none; }
+@media (max-width: 700px) { .watch-pill { white-space: nowrap; font-size: 13px; padding: 5px 5px 5px 12px; } .watch-pill .long { display: none; } }
 .watch-pill.back { border-color: #1f5a37; background: rgba(18, 48, 31, .92); }
 .watch-pill b { font-weight: 700; }
 .pill-btn { background: var(--panel-2); color: var(--text); border: 1px solid #2a3142; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; min-height: 36px; touch-action: manipulation; }
