@@ -106,12 +106,13 @@ body.reordering, body.reordering * { cursor: grabbing !important; }
 
 /* Botones de control (táctiles) */
 .controls { display: flex; gap: 8px; flex-wrap: wrap; }
-.ctl { flex: 1 1 0; min-width: 64px; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--panel-2); color: var(--text); border: 1px solid #2a3142; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; touch-action: manipulation; user-select: none; }
+.ctl { flex: 1 1 auto; min-width: 64px; min-height: 52px; padding: 0 5px; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--panel-2); color: var(--text); border: 1px solid #2a3142; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; touch-action: manipulation; user-select: none; }
 .ctl:hover { border-color: #3a4358; }
 .ctl:active { transform: scale(.97); background: #262c3d; }
 .ctl .ico { font-size: 20px; line-height: 1; }
 .ctl.on { border-color: var(--accent); color: #fff; }
-@media (max-width: 1100px) { .ctl .lbl { display: none; } }
+/* Cada botón, el ancho de su texto; si no caben los ocho en una fila, solo iconos, todos iguales */
+@media (max-width: 1277px) { .ctl { flex: 1 1 0; min-width: 0; } .ctl .lbl { display: none; } }
 
 /* Pantalla completa: vídeo + botones, sin el resto */
 .stage:fullscreen { background: #000; padding: 12px; gap: 10px; overflow: hidden; }
