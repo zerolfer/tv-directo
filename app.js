@@ -2550,18 +2550,22 @@
   // la app otra vez (o volver a ella tras media hora fuera).
   const Update = android ? window.Capacitor.Plugins.Update : window.tvApp?.update;
   if (Update) {
-    const again = android ? "La app se cerrará: vuelve a abrirla después" : "La app se cerrará y volverá a abrirse sola";
+    const again = android ? "La app se cerrará: vuelve a abrirla después" : "La app se reiniciará al terminar";
+    let busy = false; // en el ordenador, actualizándose con la app abierta
     const box = $("#update-banner");
     let closed = null; // versión de la franja cerrada
     let left = 0; // cuándo se salió de la app
     let shown = null;
     const show = (failed) => {
       const { version, allowed, silent } = shown;
-      $("#update-title").textContent = `Nueva versión ${version} lista`;
-      const [text, cta, note] = failed
+      if (failed) busy = false;
+      $("#update-title").textContent = busy ? `Actualizando a la versión ${version}…` : `Nueva versión ${version} lista`;
+      $("#update-cta").hidden = busy;
+      const [text, cta, note] = busy ? ["Puedes seguir viendo la tele. La app se reiniciará sola al terminar.", "", ""]
+        : failed
         ? ["No se ha podido instalar.", "Reintentar", ""]
         : !allowed ? [`Permite a TV en Directo instalar actualizaciones${silent ? " y se pondrá al día sola" : ""}.`, "Dar permiso", "Solo hace falta una vez"]
-        : silent ? ["Se instalará al salir de la app.", "Instalar ahora", again]
+        : silent ? ["Se instalará al salir de la app.", "Actualizar", again]
         : ["Android te pedirá que lo confirmes.", "Actualizar", again];
       $("#update-text").textContent = text;
       $("#update-cta").textContent = cta;
@@ -2575,7 +2579,10 @@
       show();
     };
     $("#update-close").addEventListener("click", () => { closed = shown.version; box.hidden = true; });
-    $("#update-cta").addEventListener("click", () => (shown.allowed ? Update.install() : Update.allow()).catch(() => show(true)));
+    $("#update-cta").addEventListener("click", () => {
+      if (!android) { busy = true; show(); }
+      (shown.allowed ? Update.install() : Update.allow()).catch(() => show(true));
+    });
     window.addEventListener("tvupdatefail", () => shown && show(true));
     Update.onFail?.(() => shown && show(true)); // lo mismo, en el ordenador
     // Al salir, Android no ha dejado instalarla sin preguntar: pasa a «Actualizar»

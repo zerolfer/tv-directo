@@ -14,6 +14,16 @@ app.userAgentFallback = app.userAgentFallback
 let win;
 let shield;
 
+// Una sola app abierta por perfil: una segunda no puede leer lo guardado (lo tiene
+// cogido la primera) y saldría sin favoritos ni clave. En su lugar, trae la abierta.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on("second-instance", () => {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
+
 // Necesario para que Windows muestre las notificaciones con el nombre de la app
 // (en desarrollo usamos otro, para que Windows no confunda el Electron de pruebas
 // con la app instalada y le ponga su nombre e icono)
@@ -365,7 +375,7 @@ function autoPlay(contents) {
 }
 
 // Actualizaciones automáticas desde las releases de GitHub: se descargan solas
-// y se instalan al cerrar la app. Cuándo se busca y la franja que avisa, con su botón
+// y se instalan al pulsar «Actualizar» o al cerrar la app. Cuándo se busca y la franja que avisa, con su botón
 // de instalar ya, son de la página (app.js), igual que en Android.
 // Registro en updates.log, en la carpeta de datos de la app.
 // Para probar sin instalador: TV_UPDATE_CONFIG = un app-update.yml que apunte a otro sitio.
@@ -396,8 +406,22 @@ ipcMain.handle("update:check", async () => {
   return updateReady ? { version: updateReady, allowed: true, silent: true } : {};
 });
 ipcMain.handle("update:install", () => {
-  updater.once("error", () => alive() && win.webContents.send("update:fail"));
-  updater.quitAndInstall(true, true);
+  // El instalador prepara la versión nueva con la app abierta (build/installer.nsh) y
+  // avisa con este archivo cuando solo falta cambiarlas: se cierra y él la vuelve a abrir
+  const ready = `${path.dirname(process.execPath)}.lista`;
+  require("fs").rmSync(ready, { force: true });
+  const started = Date.now();
+  const watch = setInterval(() => {
+    if (require("fs").existsSync(ready)) { clearInterval(watch); app.quit(); }
+    else if (Date.now() - started > 3 * 60 * 1000) fail();
+  }, 300);
+  const fail = () => {
+    clearInterval(watch);
+    updater.quitAndInstallCalled = false; // para poder reintentar
+    if (alive()) win.webContents.send("update:fail");
+  };
+  updater.once("error", fail);
+  updater.install(true, true);
 });
 
 app.whenReady().then(setupUpdates).then(createWindow);
