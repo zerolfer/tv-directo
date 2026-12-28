@@ -1,0 +1,70 @@
+# Prueba mensual de los canales con las apps de verdad (bateria/). Si algo falla abre
+# una incidencia; cuando vuelve a ir bien, la cierra. También a mano: «Run workflow».
+# Los servidores de GitHub están fuera de España: de los canales bloqueados por país
+# solo se comprueba que su enlace siga vivo. La prueba completa: `npm run bateria` en el PC.
+name: Canales
+on:
+  schedule:
+    - cron: "23 10 1 * *" # el día 1 de cada mes
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: canales
+  cancel-in-progress: false
+jobs:
+  probar:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { parte: ordenador, versiones: servicios escritorio web }
+          - { parte: android, versiones: android }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: APK publicado
+        if: matrix.parte == 'android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern TV-en-Directo.apk --dir dist
+      # Que falle un canal no para el trabajo: de avisar se encarga el siguiente
+      - run: xvfb-run -a node bateria/index.js ${{ matrix.versiones }} || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: resultados-${{ matrix.parte }}
+          path: dist/bateria
+          retention-days: 30
+          if-no-files-found: error
+  avisar:
+    needs: probar
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PARTES: 2
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          path: resultados
+      - run: node bateria/incidencia.js resultados
+      # GitHub apaga las tareas programadas tras 60 días sin cambios en el repositorio
+      - name: Que no se apague sola
+        if: ${{ !cancelled() }}
+        run: gh workflow enable canales.yml

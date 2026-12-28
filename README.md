@@ -215,6 +215,37 @@ Prueba automática de un canal (guarda capturas en la carpeta temporal):
 $env:TV_SMOKE="antena3"; npx electron .
 ```
 
+## Pruebas de los canales
+
+La batería (`bateria/`) abre la app de escritorio, la web publicada y la app de Android (en el emulador) y comprueba, canal por canal, que la imagen avanza de verdad. También mira:
+
+- Que no salga un aviso de cookies encima ni empiece con un anuncio (Mediaset, TPA).
+- Las fuentes de reserva: atresplayer en Antena 3 y La Sexta, y la segunda de 24h.
+- Que el canal empiece con sonido y el botón de silencio haga caso, la ventana flotante de la web con YouTube y los enlaces a las webs oficiales.
+- La web publicada, la lista de canales, la guía, las listas del bloqueador, el instalador y el APK.
+
+Lo que falla se repite al final: un tropiezo suelto no cuenta. Si Mediaset pide iniciar sesión para un programa (pasa con algunos, como el de casino de madrugada en Telecinco), sale como fallo con ese motivo. No se prueban los canales de Acestream, enviar a la tele ni los demás canales de TDTChannels.
+
+**En el PC, a mano**, cuando algo vaya mal. Es la prueba completa. Tiene que estar abierto Docker, y se abre una ventana de la app, sin sonido, que no hay que tocar:
+
+```powershell
+npm run bateria
+```
+
+```powershell
+npm run bateria -- escritorio web
+```
+
+```powershell
+npm run bateria -- escritorio --canal telecinco
+```
+
+El resumen, los registros y una captura de cada fallo quedan en `dist/bateria/`. La de escritorio usa el código de esta carpeta; la de Android, `dist/TV-en-Directo.apk`; y la web, la publicada (otra dirección con `BATERIA_WEB`).
+
+**En GitHub, sola, el día 1 de cada mes** (`.github/workflows/canales.yml`; también a mano, en Actions → Canales → «Run workflow»). Si algo falla, abre una incidencia con la etiqueta `canales` asignada al dueño del repositorio, y GitHub avisa. Si sigue fallando, la actualiza; cuando todo vuelve a ir bien, la cierra.
+
+Los servidores de GitHub están fuera de España. Allí se ven los canales sin bloqueo por país (24h, TPA y, según el programa, La 1 y La 2); de los demás (Atresmedia, Mediaset) se comprueba que su enlace siga existiendo, y salen con ➖. YouTube no les da vídeo. Por eso un canal puede fallar en España sin que GitHub lo note: para eso está la del PC.
+
 ## Publicidad de atresplayer (apps)
 
 Solo cuando Antena 3 o La Sexta van por el reproductor de atresplayer (segunda fuente).
