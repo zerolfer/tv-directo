@@ -81,6 +81,10 @@ async function platform(key) {
   fs.writeFileSync(path.join(out, "resultado.json"), JSON.stringify({ ...info, resultados: results }, null, 1));
   fs.writeFileSync(path.join(out, "resumen.md"), markdown(results, info));
   const bad = failures(results).length;
+  // Cuándo se pasó entera por última vez (AGENTS.md: proponerla si hace más de 3 semanas)
+  if (!only && chosen.length === Object.keys(ALL).length) {
+    fs.writeFileSync(path.join(root, "dist", "bateria-ultima.json"), JSON.stringify({ fecha: info.fecha, version: info.version, pruebas: results.length, fallan: failures(results).map((x) => `${x.plataforma}: ${x.nombre}`) }, null, 1));
+  }
   console.log(`\n${bad ? `Fallan ${bad} de ${results.length}` : "Todo bien"}. Detalle en dist/bateria/resumen.md`);
   process.exit(bad ? 1 : 0);
 })();
