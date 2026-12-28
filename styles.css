@@ -201,6 +201,15 @@ button.apk-banner-cta { width: 100%; border: 0; font: inherit; font-weight: 600;
 .apk-banner-cta:active { filter: brightness(1.1); }
 .apk-banner-note { margin: 7px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
 .stage:fullscreen .apk-banner { display: none; }
+/* En el ordenador (versión nueva de la app), todo en una línea */
+@media (min-width: 801px) and (pointer: fine) {
+  .apk-banner { display: flex; align-items: center; gap: 12px; padding: 9px 12px; }
+  .apk-banner-top { display: contents; }
+  .apk-banner-note { margin: 0; text-align: right; }
+  button.apk-banner-cta { order: 1; width: auto; margin: 0; padding: 8px 16px; white-space: nowrap; }
+  .apk-banner-top .app-banner-close { order: 2; align-self: center; }
+}
+@media (min-width: 801px) and (max-width: 1100px) and (pointer: fine) { .apk-banner-note { display: none; } }
 
 /* Móvil (opción A): controles siempre en una fila; ficha del canal a lo ancho
    y sus botones debajo, cada uno en media fila; sin la línea de atajos */
@@ -294,7 +303,7 @@ body.pip .player, body.mini .player { margin: 0; box-shadow: none; }
 body.pip .panel, body.mini .panel, body.pip .list-bar { display: none !important; }
 body.mini .titlebar { display: none; }
 body.mini .app { display: block; height: 100vh; }
-body.mini .sidebar, body.mini .controls, body.mini .now, body.mini .hint, body.mini .app-banner { display: none !important; }
+body.mini .sidebar, body.mini .controls, body.mini .now, body.mini .hint, body.mini .app-banner, body.mini .apk-banner { display: none !important; }
 body.mini .stage { padding: 0 !important; height: 100vh; overflow: hidden; }
 body.mini .player { height: 100vh; max-height: none; aspect-ratio: auto; border-radius: 0; }
 /* Franja de arriba: invisible hasta pasar el ratón. La ventana se mueve

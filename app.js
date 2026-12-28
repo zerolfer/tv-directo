@@ -2544,12 +2544,13 @@
     });
   }
 
-  // ---------- App de Android: versión nueva ----------
-  // La busca, descarga e instala Updater.java (al salir de la app, si el sistema
-  // deja sin preguntar). Aquí, solo la franja; cerrada con la × no vuelve hasta abrir
+  // ---------- Aplicaciones: versión nueva ----------
+  // La buscan, descargan e instalan Updater.java en Android y electron/main.js en el
+  // ordenador (al salir de la app, si el sistema deja sin preguntar). Aquí, solo la franja; cerrada con la × no vuelve hasta abrir
   // la app otra vez (o volver a ella tras media hora fuera).
-  if (android) {
-    const { Update } = window.Capacitor.Plugins;
+  const Update = android ? window.Capacitor.Plugins.Update : window.tvApp?.update;
+  if (Update) {
+    const again = android ? "La app se cerrará: vuelve a abrirla después" : "La app se cerrará y volverá a abrirse sola";
     const box = $("#update-banner");
     let closed = null; // versión de la franja cerrada
     let left = 0; // cuándo se salió de la app
@@ -2560,8 +2561,8 @@
       const [text, cta, note] = failed
         ? ["No se ha podido instalar.", "Reintentar", ""]
         : !allowed ? [`Permite a TV en Directo instalar actualizaciones${silent ? " y se pondrá al día sola" : ""}.`, "Dar permiso", "Solo hace falta una vez"]
-        : silent ? ["Se instalará al salir de la app.", "Instalar ahora", "La app se cerrará: vuelve a abrirla después"]
-        : ["Android te pedirá que lo confirmes.", "Actualizar", "La app se cerrará: vuelve a abrirla después"];
+        : silent ? ["Se instalará al salir de la app.", "Instalar ahora", again]
+        : ["Android te pedirá que lo confirmes.", "Actualizar", again];
       $("#update-text").textContent = text;
       $("#update-cta").textContent = cta;
       $("#update-note").textContent = note;
@@ -2576,14 +2577,15 @@
     $("#update-close").addEventListener("click", () => { closed = shown.version; box.hidden = true; });
     $("#update-cta").addEventListener("click", () => (shown.allowed ? Update.install() : Update.allow()).catch(() => show(true)));
     window.addEventListener("tvupdatefail", () => shown && show(true));
+    Update.onFail?.(() => shown && show(true)); // lo mismo, en el ordenador
     // Al salir, Android no ha dejado instalarla sin preguntar: pasa a «Actualizar»
     window.addEventListener("tvupdateask", check);
     // Al volver: del ajuste del permiso, o de un buen rato fuera
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) { left = Date.now(); return; }
-      const again = Date.now() - left > 30 * 60 * 1000;
-      if (again) closed = null;
-      if (again || shown) check();
+      const longAway = Date.now() - left > 30 * 60 * 1000;
+      if (longAway) closed = null;
+      if (longAway || shown) check();
     });
     setTimeout(check, 10 * 1000);
     setInterval(check, 4 * 60 * 60 * 1000);

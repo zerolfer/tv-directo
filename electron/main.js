@@ -365,10 +365,15 @@ function autoPlay(contents) {
 }
 
 // Actualizaciones automáticas desde las releases de GitHub: se descargan solas
-// y se instalan al cerrar la app (o al pulsar el aviso, reiniciando ya).
+// y se instalan al cerrar la app. Cuándo se busca y la franja que avisa, con su botón
+// de instalar ya, son de la página (app.js), igual que en Android.
 // Registro en updates.log, en la carpeta de datos de la app.
+// Para probar sin instalador: TV_UPDATE_CONFIG = un app-update.yml que apunte a otro sitio.
+let updater;
+let updateReady = null; // versión descargada
 function setupUpdates() {
-  if (!app.isPackaged || process.env.TV_NO_UPDATE) return;
+  const test = !app.isPackaged && process.env.TV_UPDATE_CONFIG;
+  if (!(app.isPackaged || test) || process.env.TV_NO_UPDATE) return;
   const fs = require("fs");
   const { autoUpdater } = require("electron-updater");
   const logFile = path.join(app.getPath("userData"), "updates.log");
@@ -376,22 +381,24 @@ function setupUpdates() {
     try { fs.appendFileSync(logFile, `${new Date().toISOString()} ${lvl} ${m}\n`); } catch {}
   };
   autoUpdater.logger = { info: log("info"), warn: log("warn"), error: log("error"), debug: () => {} };
+  if (test) {
+    autoUpdater.forceDevUpdateConfig = true;
+    autoUpdater.updateConfigPath = test;
+  }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on("update-downloaded", (info) => {
-    if (!Notification.isSupported()) return;
-    const n = new Notification({
-      title: "Nueva versión de TV en Directo",
-      body: `La ${info.version} se instalará al cerrar la app. Pulsa aquí para reiniciar ya.`,
-      icon: path.join(__dirname, "..", "assets", "icon.png"),
-    });
-    n.on("click", () => autoUpdater.quitAndInstall(true, true));
-    n.show();
-  });
-  const check = () => autoUpdater.checkForUpdates().catch((e) => log("error")(e?.message || e));
-  setTimeout(check, 10 * 1000);
-  setInterval(check, 4 * 60 * 60 * 1000);
+  autoUpdater.on("update-downloaded", (info) => { updateReady = info.version; });
+  updater = autoUpdater;
 }
+ipcMain.handle("update:check", async () => {
+  // Sin conexión puede haber una ya descargada (los errores los apunta electron-updater)
+  try { await (await updater?.checkForUpdates())?.downloadPromise; } catch {}
+  return updateReady ? { version: updateReady, allowed: true, silent: true } : {};
+});
+ipcMain.handle("update:install", () => {
+  updater.once("error", () => alive() && win.webContents.send("update:fail"));
+  updater.quitAndInstall(true, true);
+});
 
-app.whenReady().then(createWindow).then(setupUpdates);
+app.whenReady().then(setupUpdates).then(createWindow);
 app.on("window-all-closed", () => app.quit());

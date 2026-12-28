@@ -29,6 +29,11 @@ contextBridge.exposeInMainWorld("tvApp", {
     stop: () => ipcRenderer.invoke("cast:stop"),
     mute: (on) => ipcRenderer.invoke("cast:mute", on),
   },
+  update: {
+    check: () => ipcRenderer.invoke("update:check"),
+    install: () => ipcRenderer.invoke("update:install"),
+    onFail: (fn) => ipcRenderer.on("update:fail", () => fn()),
+  },
   shield: {
     get: () => ipcRenderer.invoke("shield:get"),
     set: (on) => ipcRenderer.invoke("shield:set", on),
