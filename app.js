@@ -1087,7 +1087,7 @@
   // cortar: `ad` dice cuándo los hay (la misma etiqueta que busca electron/adwatch.js).
   function webTvProbe(shield) {
     const v = [...document.querySelectorAll("video")].sort((a, b) => b.clientWidth - a.clientWidth)[0];
-    const muted = v ? v.muted : null;
+    const muted = v ? v.muted || !v.volume : null;
     let state = v && v.clientWidth && v.readyState >= 2 ? "ok" : "wait";
     if (/(^|\.)atresplayer\.com$/.test(location.hostname)) {
       if (!shield && window.Didomi?.isReady?.() && Didomi.shouldConsentBeCollected()) return { state: "ask", muted };

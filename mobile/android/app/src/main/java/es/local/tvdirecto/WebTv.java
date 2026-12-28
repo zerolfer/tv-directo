@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.PermissionRequest;
@@ -50,11 +51,12 @@ final class WebTv {
     private String state;
     private boolean muted;
     private Boolean pageMuted;
+    private long touched; // último toque en la web
     private boolean ad;
 
     WebTv(MainActivity act, String id) { this.act = act; this.id = id; }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     void open(String url, String probe, String script, boolean muted) {
         close();
         this.probe = probe;
@@ -62,6 +64,7 @@ final class WebTv {
         this.muted = muted;
         state = "wait";
         pageMuted = null;
+        touched = 0;
         ad = false;
         page = Uri.parse(url).getHost();
         host = site(page);
@@ -74,6 +77,10 @@ final class WebTv {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        web.setOnTouchListener((v, e) -> {
+            touched = SystemClock.elapsedRealtime();
+            return false; // el toque es de la web
+        });
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         Shield.attach(web);
@@ -119,7 +126,7 @@ final class WebTv {
     private void applyMute() {
         if (web == null) return;
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) WebViewCompat.setAudioMuted(web, muted);
-        web.evaluateJavascript("document.querySelectorAll('video').forEach(v=>{v.muted=" + muted + "})", null);
+        web.evaluateJavascript("document.querySelectorAll('video').forEach(v=>{v.muted=" + muted + ";if(!v.muted&&!v.volume)v.volume=1})", null);
         pageMuted = null;
     }
 
@@ -166,8 +173,13 @@ final class WebTv {
             }
             if (p.isNull("muted")) return;
             boolean m = p.getBoolean("muted");
-            // Silenciado o activado con el botón de la propia web
-            if (pageMuted != null && pageMuted != m && m != muted) emit("\"muted\":" + m);
+            if (m != muted) {
+                // Con el botón de la propia web, si se acaba de tocar. Si no, ha sido la web
+                // sola (la de la TPA arranca callada): se deja como diga la app
+                boolean user = touched > 0 && SystemClock.elapsedRealtime() - touched < 5000;
+                if (!user) applyMute();
+                else if (pageMuted != null && pageMuted != m) emit("\"muted\":" + m);
+            }
             pageMuted = m;
         } catch (Exception ignored) {
             // Página a medio cargar

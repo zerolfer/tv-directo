@@ -14,7 +14,8 @@ execSync(`adb forward tcp:9222 localabstract:${sock}`);
 (async () => {
   const pages = await (await fetch("http://127.0.0.1:9222/json")).json();
   const own = (p) => p.url.startsWith("https://localhost"); // la app; WEB=1: la web oficial del canal (WebTv)
-  const page = pages.find((p) => p.type === "page" && own(p) === !process.env.WEB) || pages[0];
+  const page = pages.find((p) => p.type === "page" && own(p) === !process.env.WEB) || (!process.env.WEB && pages[0]);
+  if (!page) throw new Error("No hay ninguna web oficial abierta");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   ws.onmessage = (m) => {
@@ -22,8 +23,9 @@ execSync(`adb forward tcp:9222 localabstract:${sock}`);
     if (d.id !== 1) return;
     const r = d.result?.result;
     if (d.result?.exceptionDetails) console.error(d.result.exceptionDetails.exception?.description || d.result.exceptionDetails.text);
+    else if (process.env.RAW) console.log(JSON.stringify(r?.value ?? null)); // para la batería de pruebas
     else console.log(typeof r?.value === "string" ? r.value : JSON.stringify(r?.value ?? r, null, 2));
-    process.exit(0);
+    process.exit(d.result?.exceptionDetails ? 1 : 0);
   };
   ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: expr, awaitPromise: true, returnByValue: true } }));
 })().catch((e) => { console.error(e.message); process.exit(1); });
