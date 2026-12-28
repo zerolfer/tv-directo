@@ -100,12 +100,15 @@ final class Updater {
     static void onExit(Context ctx) {
         if (ready(ctx) == null || !allowed(ctx) || !silent(ctx)) return;
         new Thread(() -> {
-            try { install(ctx); } catch (Exception e) { Log.w(TAG, "instalar al salir", e); }
+            try { install(ctx, false); } catch (Exception e) { Log.w(TAG, "instalar al salir", e); }
         }).start();
     }
 
-    /** Se lo pasa al sistema; el resultado llega a UpdateReceiver. */
-    static synchronized void install(Context ctx) throws IOException {
+    /**
+     * Se lo pasa al sistema; el resultado llega a UpdateReceiver. asked: lo ha pedido
+     * el usuario con el botón; solo entonces puede salir la ventana de Android.
+     */
+    static synchronized void install(Context ctx, boolean asked) throws IOException {
         File file = apk(ctx, prefs(ctx).getLong("code", 0));
         PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
         // Intentos anteriores a medias (una confirmación que se quedó sin contestar)
@@ -124,7 +127,7 @@ final class Updater {
                 s.fsync(out);
             }
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
-            s.commit(PendingIntent.getBroadcast(ctx, id, new Intent(ctx, UpdateReceiver.class), flags).getIntentSender());
+            s.commit(PendingIntent.getBroadcast(ctx, id, new Intent(ctx, UpdateReceiver.class).putExtra("asked", asked), flags).getIntentSender());
         } catch (IOException | RuntimeException e) {
             pi.abandonSession(id);
             throw e;

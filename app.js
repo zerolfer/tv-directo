@@ -2546,11 +2546,13 @@
 
   // ---------- App de Android: versión nueva ----------
   // La busca, descarga e instala Updater.java (al salir de la app, si el sistema
-  // deja). Aquí, solo la franja; cerrada con la × no vuelve hasta abrir otra vez.
+  // deja sin preguntar). Aquí, solo la franja; cerrada con la × no vuelve hasta abrir
+  // la app otra vez (o volver a ella tras media hora fuera).
   if (android) {
     const { Update } = window.Capacitor.Plugins;
     const box = $("#update-banner");
     let closed = null; // versión de la franja cerrada
+    let left = 0; // cuándo se salió de la app
     let shown = null;
     const show = (failed) => {
       const { version, allowed, silent } = shown;
@@ -2574,8 +2576,15 @@
     $("#update-close").addEventListener("click", () => { closed = shown.version; box.hidden = true; });
     $("#update-cta").addEventListener("click", () => (shown.allowed ? Update.install() : Update.allow()).catch(() => show(true)));
     window.addEventListener("tvupdatefail", () => shown && show(true));
-    // Al volver del ajuste del permiso
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && shown) check(); });
+    // Al salir, Android no ha dejado instalarla sin preguntar: pasa a «Actualizar»
+    window.addEventListener("tvupdateask", check);
+    // Al volver: del ajuste del permiso, o de un buen rato fuera
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { left = Date.now(); return; }
+      const again = Date.now() - left > 30 * 60 * 1000;
+      if (again) closed = null;
+      if (again || shown) check();
+    });
     setTimeout(check, 10 * 1000);
     setInterval(check, 4 * 60 * 60 * 1000);
   }

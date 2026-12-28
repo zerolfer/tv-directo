@@ -17,11 +17,13 @@ public class UpdateReceiver extends BroadcastReceiver {
         Updater.askFromNow(ctx);
         MainActivity app = MainActivity.visible;
         if (app == null) return;
+        // Instalándose sola al salir y ya de vuelta en la app: nada de ventanas sin pedirlas
+        if (!intent.getBooleanExtra("asked", false)) { app.updateEvent("tvupdateask"); return; }
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) app.startActivity(confirm);
         } else {
-            app.updateFailed();
+            app.updateEvent("tvupdatefail");
         }
     }
 }

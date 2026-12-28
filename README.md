@@ -95,7 +95,7 @@ Las tres versiones (ordenador, Android y web) hacen lo mismo, y así tiene que s
 
 La app de escritorio busca versiones nuevas en las releases de GitHub al arrancar y cada 4 horas. Si hay una, la descarga en segundo plano, avisa con una notificación y se instala al cerrar la app (o al pulsar el aviso, que reinicia ya). Registro: `updates.log` en `%APPDATA%	v-directo`.
 
-La de Android hace lo mismo (`Updater.java`): descarga el APK en segundo plano, avisa con una franja y lo instala al salir de la app, nunca con un canal en marcha ni en la ventana flotante. La primera vez pide permiso para instalar aplicaciones. Antes de Android 12, o si el sistema no deja instalar sin preguntar, se pulsa «Actualizar» y Android pide confirmación. Sabe qué versión lleva la release por `android.json`, no por su número.
+La de Android hace lo mismo (`Updater.java`): descarga el APK en segundo plano, avisa con una franja y lo instala al salir de la app, nunca con un canal en marcha ni en la ventana flotante. La primera vez pide permiso para instalar aplicaciones. Antes de Android 12, o si el sistema no deja instalar sin preguntar, se pulsa «Actualizar» y Android pide confirmación: su ventana nunca sale sin pulsar el botón. La franja se puede cerrar y vuelve al abrir la app otra vez (o al volver a ella tras media hora fuera). Sabe qué versión lleva la release por `android.json`, no por su número.
 
 ## Publicar una versión
 
