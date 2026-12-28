@@ -37,14 +37,14 @@
   const load = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } };
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
-  // `desktopOnly`: fuentes que en el navegador no sirven (atresplayer incrustado
+  // `appOnly`: fuentes que en el navegador no sirven (atresplayer incrustado
   // pone un muro de cookies que no se puede cerrar). En la web no se ofrecen.
   // `base`: canales de serie (principales + TDTChannels). `channels`: lo que se
   // ve, con los cambios comunes aplicados (ver «Canales añadidos y editados»).
   let base = window.CORE_CHANNELS.map((c) => ({
     ...c,
     group: "principales",
-    sources: desktop ? c.sources : c.sources.filter((s) => !s.desktopOnly).map((s) =>
+    sources: desktop ? c.sources : c.sources.filter((s) => android || !s.appOnly).map((s) =>
       s.externalUrl && !android ? { ...s, url: s.externalUrl, label: s.externalLabel || s.label } : s),
   }));
   let channels = base;
@@ -480,11 +480,12 @@
     if (!current) return;
     $("#now-name").textContent = current.name;
     updateTitle();
+    paintAlert();
     // «Tele»: con un Chromecast al alcance y un canal de nuestro reproductor
     $("#cast-btn").hidden = !casting && !(castDevices().length && current.sources.some((x) => x.kind === "hls" && !x.ace)); // Acestream: el motor está en este PC, la tele no llega
     $("#cast-btn").classList.toggle("on", !!casting);
-    // En la web, «Flotante» solo con nuestro reproductor (imagen en imagen)
-    $("#mini-btn").hidden = !desktop && !android && (!pipOK || currentSource()?.kind !== "hls");
+    // En la web, con nuestro reproductor o, en Chrome y Edge, también con los incrustados
+    $("#mini-btn").hidden = !desktop && !android && !(currentSource()?.kind === "hls" ? pipOK : docPip && isFrame());
     const p = current.live !== false && program(current);
     if (p) {
       const hhmm = (t) => new Date(t * 1000).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
@@ -529,7 +530,7 @@
     // Volver al canal vigilado: ya está cargado, aparece al instante
     if (bg && bg.channel.id === c.id && bg.sourceIdx === idx) { promoteBg(); return; }
     // Cambias de canal en mitad de la publicidad: lo seguimos vigilando
-    if (desktop && adPlaying && current && current.id !== c.id) startBgWatch();
+    if ((desktop || webTv) && adPlaying && current && current.id !== c.id) startBgWatch();
     if (adPlaying || adEndTimer) setAd(false, { silent: true });
     if (netWait) { clearTimeout(netWait.timer); netWait = null; }
     current = c;
@@ -550,6 +551,8 @@
   function startSource() {
     const c = current;
     const s = currentSource();
+    // Lo que viene no va en un marco: la flotante de la web se cierra
+    if (pipWin && (casting || !s || s.kind === "hls" || s.externalOnWeb)) pipWin.close();
     updateNow();
     if (casting) return castSource(c, s);
     if (!s) {
@@ -567,7 +570,7 @@
       else playHls(c, s.url);
     } else {
       video.hidden = true;
-      if (android && s.kind === "web") { frame.hidden = true; openWebTv(c, s); return; }
+      if (android && (s.kind === "web" || s.appOnly)) { frame.hidden = true; openWebTv(c, s); return; }
       frame.hidden = false;
       if (!desktop && s.externalOnWeb) {
         // Mediaset y RTPA no dejan incrustar su web en otros dominios.
@@ -584,6 +587,7 @@
         else frame.removeAttribute("httpreferrer");
       }
       frame.src = s.url;
+      if (pipWin) { pipWin.document.title = c.name; floatNote(); }
       if (s.kind === "web" && !desktop) {
         showOverlay(`<p class="small">Este canal solo emite desde su web. Si no carga aquí, usa la app de escritorio o</p>
           <a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Abrir web oficial ↗</a>`);
@@ -994,7 +998,7 @@
     else {
       extMute();
       // App de Android: la web oficial y los reproductores que no aceptan órdenes
-      if (android) window.Capacitor.Plugins.Tv.mute({ on: muted, page: muted && isFrame() && !extKind() }).catch(() => {});
+      if (android) Tv().mute({ on: muted || adPlaying, page: muted && isFrame() && !extKind() }).catch(() => {});
     }
     paintMute();
     if (casting) castMute(muted);
@@ -1025,7 +1029,8 @@
     const s = currentSource();
     return s.twitch ? "twitch" : s.yt ? "youtube" : null;
   }
-  function extSend(m) { frame.contentWindow?.postMessage(m, "*"); }
+  // Solo hacen caso a la ventana en la que están: en la flotante de la web, a esa (pipSend)
+  function extSend(m) { if (pipIn) pipSend(frame.contentWindow, m); else frame.contentWindow?.postMessage(m, "*"); }
   function extMute() {
     const k = extKind();
     if (!k || !ext || ext.muted === null || ext.muted === muted) return;
@@ -1047,8 +1052,10 @@
     }
     paintMute();
   }
+  let onFrameMessage = null;
   if (!desktop) {
-    window.addEventListener("message", (e) => {
+    onFrameMessage = (e) => {
+      if (e.currentTarget !== window) onReport(e);
       const k = extKind();
       if (!k || e.source !== frame.contentWindow) return;
       let d = e.data;
@@ -1058,7 +1065,8 @@
       }
       try { d = JSON.parse(d); } catch { return; }
       if (typeof d?.info?.muted === "boolean") onExtMuted(d.info.muted);
-    });
+    };
+    window.addEventListener("message", onFrameMessage);
     // YouTube no dice nada hasta que se le pide, y solo cuando ya ha cargado
     setInterval(() => {
       if (extKind() === "youtube" && !ext) extSend(JSON.stringify({ event: "listening", id: 1, channel: "widget" }));
@@ -1075,10 +1083,24 @@
   // directo hasta que se contesta. Con el escudo se rechazan solas y, como tampoco pasan
   // sus anuncios, el directo empieza igual (el muro de la suscripción queda detrás del
   // vídeo ampliado). Sin escudo, o si en 20 s no arranca, contesta el usuario.
+  // atresplayer: en el móvil hay que pulsar su «Directo», y sus anuncios no se pueden
+  // cortar: `ad` dice cuándo los hay (la misma etiqueta que busca electron/adwatch.js).
   function webTvProbe(shield) {
     const v = [...document.querySelectorAll("video")].sort((a, b) => b.clientWidth - a.clientWidth)[0];
     const muted = v ? v.muted : null;
     let state = v && v.clientWidth && v.readyState >= 2 ? "ok" : "wait";
+    if (/(^|\.)atresplayer\.com$/.test(location.hostname)) {
+      if (!shield && window.Didomi?.isReady?.() && Didomi.shouldConsentBeCollected()) return { state: "ask", muted };
+      if (!v) [...document.querySelectorAll("button")].find((b) => /^directo$/i.test(b.textContent.trim()))?.click();
+      const visible = (el) => {
+        const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return r.width >= 1 && r.height >= 1 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0;
+      };
+      const root = document.querySelector(".atresplayer, .modVideo, .playerContainer") || document.body;
+      const label = [...root.querySelectorAll("div, span, p, strong")].some((el) => el.childElementCount === 0 && /^\s*publicidad\b/i.test(el.textContent || "") && visible(el));
+      const mark = document.querySelector('.bmpui-ui-uicontainer.bmpui-ad, .bmpui-ui-ads-status, .ima-ad-container > div, [class*="adPlaying"], [class*="ad-playing"]');
+      return { state, muted, ad: label || !!(mark && visible(mark)) };
+    }
     if (/(^|\.)mediasetinfinity\.es$/.test(location.hostname)) {
       const D = window.Didomi;
       const asks = !!D?.isReady?.() && D.shouldConsentBeCollected();
@@ -1104,6 +1126,7 @@
   }
   function openWebTv(c, s) {
     webTv = { state: "wait", box: "" };
+    frame.hidden = true;
     showOverlay(`<div class="spinner"></div><p class="small">Abriendo la web de ${esc(c.name)}…</p>`);
     Tv().webOpen({ url: s.url, probe: `(${webTvProbe})(${shieldOn})`, script: `(${focusScript})(${JSON.stringify(c.focus || "auto")})`, muted }).catch(() => {});
     setWebTv("wait");
@@ -1128,11 +1151,14 @@
     const r = $("#player").getBoundingClientRect(), k = devicePixelRatio;
     const ask = webTv.state === "ask", bar = $("#web-ask");
     bar.hidden = !ask;
-    const top = ask ? bar.getBoundingClientRect().bottom : r.top;
+    // Va encima de la página: se deja sitio al aviso del canal vigilado y se quita
+    // mientras hay publicidad (pantalla «Publicidad») o un menú abierto
+    const pill = $("#watch-pill"), low = pill.hidden || !pill.offsetHeight ? 0 : pill.getBoundingClientRect().bottom + 8 - r.top;
+    const top = ask ? bar.getBoundingClientRect().bottom : r.top + low;
     const b = {
       x: Math.round((ask ? 0 : r.left) * k), y: Math.round(top * k),
-      w: Math.round((ask ? innerWidth : r.width) * k), h: Math.round((ask ? innerHeight - top : r.height) * k),
-      show: (ask || webTv.state === "ok") && !document.querySelector("dialog[open]"),
+      w: Math.round((ask ? innerWidth : r.width) * k), h: Math.round((ask ? innerHeight - top : r.height - low) * k),
+      show: (ask || (webTv.state === "ok" && !adPlaying)) && castMenu.hidden && !document.querySelector("dialog[open]"),
     };
     const key = JSON.stringify(b);
     if (key === webTv.box) return;
@@ -1149,7 +1175,10 @@
     setupShield().catch(() => {});
     $("#web-ask button").onclick = leaveWebTv;
     window.addEventListener("tvweb", (e) => {
+      if (e.id === "test") return pv?.onWeb?.(e);
+      if (e.id === "bg") { if (typeof e.ad === "boolean") bgAd(e.ad); return; }
       if (!webTv) return;
+      if (typeof e.ad === "boolean") return setAd(e.ad);
       if (e.state === "leave") return leaveWebTv();
       if (typeof e.muted === "boolean") { muted = e.muted; applyMute(); return; }
       if (e.state === "ask") $("#web-ask span").textContent = `La web de ${current.name} pregunta:`;
@@ -1211,15 +1240,23 @@
 
   function startBgWatch() {
     if (bg) dropBg();
-    const el = frame;
-    el.classList.add("bg-watch");
-    el.hidden = false;
-    try { el.setAudioMuted(true); } catch {}
+    let el = null;
+    if (android) { // la web oficial sigue abierta, sin verse (WebTv.java)
+      clearTimeout(webTv.timer);
+      webTv = null;
+      Tv().webMove({ from: "main", to: "bg" }).catch(() => {});
+      Tv().webBox({ id: "bg", show: false }).catch(() => {});
+      Tv().mute({ id: "bg", on: true }).catch(() => {});
+    } else {
+      el = frame;
+      el.classList.add("bg-watch");
+      el.hidden = false;
+      try { el.setAudioMuted(true); } catch {}
+    }
     bg = { el, channel: current, sourceIdx, adPlaying: true, back: false, armed: breakAlert, endTimer: null, expire: setTimeout(dropBg, BG_MAX) };
     breakAlert = false;
     // Nuevo reproductor para el canal al que vas
-    frame = makeWebview();
-    el.after(frame);
+    if (el) { frame = makeWebview(); el.after(frame); }
     paintPill();
   }
 
@@ -1244,7 +1281,7 @@
       paintPill();
       if (bg.armed) {
         chime();
-        window.tvApp?.notify?.({ title: `${bg.channel.name} ha vuelto`, body: "Se ha acabado la publicidad. Pulsa para volver.", tag: "bg" });
+        sysNotify({ title: `${bg.channel.name} ha vuelto`, body: "Se ha acabado la publicidad. Pulsa para volver.", tag: "bg" });
       }
     }, 1500);
   }
@@ -1253,8 +1290,8 @@
     if (!bg) return;
     clearTimeout(bg.endTimer);
     clearTimeout(bg.expire);
-    try { bg.el.src = "about:blank"; } catch {}
-    bg.el.remove();
+    if (bg.el) { try { bg.el.src = "about:blank"; } catch {} bg.el.remove(); }
+    else Tv().webClose({ id: "bg" }).catch(() => {});
     bg = null;
     paintPill();
   }
@@ -1266,10 +1303,16 @@
     clearTimeout(b.expire);
     if (adPlaying || adEndTimer) setAd(false, { silent: true });
     stop();
-    frame.remove();
-    frame = b.el;
-    frame.classList.remove("bg-watch");
-    frame.hidden = false;
+    if (b.el) {
+      frame.remove();
+      frame = b.el;
+      frame.classList.remove("bg-watch");
+      frame.hidden = false;
+    } else {
+      frame.hidden = true;
+      Tv().webMove({ from: "bg", to: "main" }).catch(() => {});
+      webTv = { state: "ok", box: "" };
+    }
     video.hidden = true;
     current = b.channel;
     sourceIdx = b.sourceIdx;
@@ -1291,8 +1334,8 @@
       ? `<span class="dot-live"></span><span><b>${name}</b> ha vuelto</span>
          <button class="pill-btn primary" data-pill="back">Volver</button>
          <button class="pill-btn" data-pill="close" title="Dejar de vigilar">✕</button>`
-      : `<span class="spin"></span><span><b>${name}</b> en publicidad${bg.armed ? " · te aviso cuando vuelva" : ""}</span>
-         <button class="pill-btn ${bg.armed ? "on" : ""}" data-pill="arm">${bg.armed ? "🔔 Aviso puesto" : "🔕 Avisarme"}</button>
+      : `<span class="spin"></span><span><b>${name}</b> en publicidad${bg.armed ? `<span class="long"> · te aviso cuando vuelva</span>` : ""}</span>
+         <button class="pill-btn ${bg.armed ? "on" : ""}" data-pill="arm">${bg.armed ? `🔔<span class="long"> Aviso puesto</span>` : `🔕<span class="long"> Avisarme</span>`}</button>
          <button class="pill-btn" data-pill="back">Volver</button>
          <button class="pill-btn" data-pill="close" title="Dejar de vigilar">✕</button>`;
     pill.hidden = false;
@@ -1304,15 +1347,19 @@
     const act = b.dataset.pill;
     if (act === "back") play(bg.channel, bg.sourceIdx);
     else if (act === "close") dropBg();
-    else if (act === "arm") { bg.armed = !bg.armed; if (bg.armed) chime(0.5); paintPill(); }
+    else if (act === "arm") { bg.armed = !bg.armed; if (bg.armed) { chime(0.5); if (android) Tv().notifyAsk().catch(() => {}); } paintPill(); }
   });
-  window.tvApp?.onNotifyClick?.((tag) => { if (tag === "bg" && bg) play(bg.channel, bg.sourceIdx); });
+  // Aviso del sistema si no estás mirando la app (Windows y Android)
+  const sysNotify = (n) => (android ? Tv().notify(n) : window.tvApp?.notify?.(n))?.catch?.(() => {});
+  const onNotifyClick = (tag) => { if (tag === "bg" && bg) play(bg.channel, bg.sourceIdx); };
+  window.tvApp?.onNotifyClick?.(onNotifyClick);
+  if (android) window.addEventListener("tvnotify", (e) => onNotifyClick(e.tag));
 
   // ---------- Aviso de fin de publicidad ----------
   // Solo se puede usar durante la publicidad del canal que estás viendo
   function paintAlert() {
     const b = $("#alert-btn");
-    b.hidden = !desktop;
+    b.hidden = !desktop && !(android && currentSource()?.appOnly); // en el móvil, solo donde puede servir
     b.disabled = !adPlaying;
     b.querySelector(".ico").textContent = breakAlert ? "🔔" : "🔕";
     b.querySelector(".lbl").textContent = !adPlaying ? "Aviso publi" : breakAlert ? "Te aviso al acabar" : "Avísame al acabar";
@@ -1325,7 +1372,10 @@
     if (!adPlaying) return;
     breakAlert = !breakAlert;
     paintAlert();
-    if (breakAlert) chime(0.5); // así sabes cómo sonará
+    if (breakAlert) {
+      chime(0.5); // así sabes cómo sonará
+      if (android) Tv().notifyAsk().catch(() => {});
+    }
   }
 
   // Dos notas cortas, generadas al momento (sin ficheros de audio)
@@ -1351,13 +1401,13 @@
   function notifyAdEnd() {
     const name = current?.name || "El canal";
     chime();
-    // Notificación de Windows (y parpadeo en la barra de tareas) si no estás mirando la app
-    window.tvApp?.notify?.({ title: `${name} ha vuelto`, body: "Se ha acabado la publicidad." });
+    // Notificación (y, en Windows, parpadeo en la barra de tareas) si no estás mirando la app
+    sysNotify({ title: `${name} ha vuelto`, body: "Se ha acabado la publicidad." });
   }
   paintAlert();
   window.__simulateAd = (on) => setAd(on); // para pruebas
   window.__simulateBgAd = (on) => bgAd(on);
-  window.__state = () => ({ current: current?.id, bg: bg && { channel: bg.channel.id, adPlaying: bg.adPlaying, back: bg.back, armed: bg.armed }, webviews: document.querySelectorAll("webview").length, frameUrl: frame.getAttribute?.("src"), pill: $("#watch-pill").hidden ? null : $("#watch-pill").innerText.replace(/\s+/g, " ").trim() });
+  window.__state = () => ({ current: current?.id, ad: adPlaying, ext, webTv: webTv?.state, wd: { ...wd }, bg: bg && { channel: bg.channel.id, adPlaying: bg.adPlaying, back: bg.back, armed: bg.armed }, webviews: document.querySelectorAll("webview").length, frameUrl: frame.getAttribute?.("src"), pill: $("#watch-pill").hidden ? null : $("#watch-pill").innerText.replace(/\s+/g, " ").trim() });
 
   // Pantalla completa de toda la zona de TV: así los botones siguen visibles
   // En el ordenador, pantalla completa = vídeo + botones (.stage). En el móvil,
@@ -1403,20 +1453,50 @@
   // Solo canales de nuestro reproductor: Twitch, YouTube y las webs oficiales
   // no dan un enlace que la tele pueda abrir.
   // Web: el SDK de Google Cast (Chrome, Edge; en Brave hay que activar «Media
-  // Router»). App: Electron no trae Cast, lo hace el proceso principal (castv2).
-  let castList = []; // app: teles encontradas [{ id, name }]
+  // Router»). Apps: ese SDK no funciona en ellas y las teles las busca y maneja la
+  // propia app (castApp): en el ordenador electron/cast.js y en Android Cast.java.
+  let castList = []; // apps: teles encontradas [{ id, name }]
+  let castAsk = false; // Android 17: falta el permiso para buscar en la red de casa
   let webCastAvail = false;
-  const castDevices = () => (desktop ? castList : webCastAvail ? [{ id: "web" }] : []);
+  const castApp = window.tvApp?.cast || (android ? {
+    start: (id) => Tv().castStart({ id }).then((r) => r.name),
+    load: (m) => Tv().castLoad(m),
+    stop: () => Tv().castStop(),
+    mute: (on) => Tv().castMute({ on }),
+    onDevices(fn) {
+      window.addEventListener("tvcast", (e) => { if (e.devices) { castAsk = false; fn(e.devices); } });
+      Tv().castList().then((r) => { castAsk = r.ask; fn(r.devices); }).catch(() => {});
+    },
+    onEnded: (fn) => window.addEventListener("tvcast", (e) => { if (e.ended) fn(); }),
+  } : null);
+  const castDevices = () => (castApp ? (castAsk ? [{ id: "ask" }] : castList) : webCastAvail ? [{ id: "web" }] : []);
   const castMenu = $("#cast-menu");
 
   function castButton() {
     castMenu.hidden = true;
     if (casting) return stopCast();
-    if (!desktop) {
+    if (!castApp) {
       cast.framework.CastContext.getInstance().requestSession().catch(() => {});
       return;
     }
+    if (castAsk) return askCast();
     if (castList.length === 1) return startCast(castList[0]);
+    castPick();
+  }
+  // Android 17: primero el permiso y luego unos segundos buscando
+  async function askCast() {
+    const r = await Tv().castAsk().catch(() => null);
+    if (!r?.allowed) return;
+    castAsk = false;
+    castMenu.innerHTML = `<div class="h">Buscando teles…</div>`;
+    castMenu.hidden = false;
+    for (let i = 0; i < 16 && !castList.length; i++) await new Promise((ok) => setTimeout(ok, 500));
+    if (castMenu.hidden) return updateNow();
+    if (castList.length) return castPick();
+    castMenu.innerHTML = `<div class="h">No hay ninguna tele con Chromecast en esta red.</div>`;
+    setTimeout(() => { castMenu.hidden = true; updateNow(); }, 4000);
+  }
+  function castPick() {
     castMenu.innerHTML = `<div class="h">Enviar a</div>` +
       castList.map((d) => `<button data-cast="${esc(d.id)}">📺 ${esc(d.name)}</button>`).join("");
     castMenu.hidden = false;
@@ -1436,7 +1516,7 @@
     stop();
     showOverlay(`<div class="spinner"></div>`);
     try {
-      const name = await window.tvApp.cast.start(d.id);
+      const name = await castApp.start(d.id);
       casting = { name: name || d.name };
       playSource();
     } catch (e) {
@@ -1448,7 +1528,7 @@
   function stopCast() {
     if (!casting) return;
     casting = null;
-    if (desktop) window.tvApp.cast.stop().catch(() => {});
+    if (castApp) castApp.stop().catch(() => {});
     else cast.framework.CastContext.getInstance().endCurrentSession(true);
     if (current) play(current, sourceIdx);
   }
@@ -1459,7 +1539,7 @@
     if (current) play(current, sourceIdx);
   }
   function castMute(on) {
-    if (desktop) window.tvApp.cast.mute(on).catch(() => {});
+    if (castApp) castApp.mute(on).catch(() => {});
     else cast.framework.CastContext.getInstance().getCurrentSession()?.setMute(on);
   }
 
@@ -1479,8 +1559,8 @@
       const sourceUrl = src.atres ? await atresUrl(src.atres) : src.url;
       const url = new URL(sourceUrl, location.href).href;
       if (!casting || current !== c) return;
-      const media = { url, title: c.name, subtitle: p?.now[2] || "", image: c.logo || "" };
-      if (desktop) await window.tvApp.cast.load(media);
+      const media = { url, title: c.name, subtitle: p?.now[2] || "", image: /^https:/.test(c.logo) ? c.logo : "" };
+      if (castApp) await castApp.load(media);
       else await webCastLoad(media);
       if (muted) castMute(true);
     } catch (e) {
@@ -1502,9 +1582,9 @@
     if (image) mi.metadata.images = [new chrome.cast.Image(image)];
     return session.loadMedia(new chrome.cast.media.LoadRequest(mi));
   }
-  if (desktop) {
-    window.tvApp.cast?.onDevices((list) => { castList = list; if (current) updateNow(); });
-    window.tvApp.cast?.onEnded(castEnded);
+  if (castApp) {
+    castApp.onDevices((list) => { castList = list; if (current) updateNow(); });
+    castApp.onEnded(castEnded);
   } else if (window.isSecureContext) {
     window.__onGCastApiAvailable = (ok) => {
       if (!ok) return;
@@ -1534,11 +1614,49 @@
   // ---------- Ventana flotante ----------
   // App de escritorio: la propia ventana se encoge a solo el vídeo, siempre
   // encima (todo sigue funcionando: bloqueador, «Publicidad», atajos…).
-  // Web: imagen en imagen del navegador, solo con nuestro reproductor.
+  // Web: imagen en imagen del navegador. Con nuestro reproductor, la del vídeo; con los
+  // incrustados (Twitch, YouTube…), una ventana con su marco dentro (docPip).
   let mini = false;
   const baseTitle = document.title;
   // Android: la ventana flotante es del sistema (toda la app encoge; ver TvPlugin)
   const pipOK = android || !!(document.pictureInPictureEnabled || video.webkitSupportsPresentationMode?.("picture-in-picture"));
+  const docPip = !desktop && !android && window.documentPictureInPicture;
+  let pipWin = null, pipIn = null, pipSend = null; // la flotante, su página de dentro y cómo hablar desde ella
+  const floatNote = () => showOverlay(`<p><b>${esc(current.name)}</b> está en la ventana flotante.</p><button class="btn" data-pip-back>Traerlo aquí</button>`);
+  async function floatFrame() {
+    if (pipWin) return pipWin.close();
+    const box = $("#player").getBoundingClientRect(), home = frame.nextSibling;
+    const w = pipWin = await docPip.requestWindow({ width: 480, height: 270 });
+    w.addEventListener("pagehide", () => {
+      const moved = !!pipIn;
+      pipWin = pipIn = null;
+      if (!moved) return; // cerrada antes de terminar de abrirse
+      ext = null;
+      frame.style.cssText = "";
+      $("#player").style.minHeight = "";
+      $("#player").insertBefore(frame, home);
+      if (isFrame()) showOverlay("");
+      updateNow();
+    });
+    w.document.title = current?.name || baseTitle;
+    w.document.body.style.cssText = "margin:0;background:#000;overflow:hidden";
+    const page = w.document.createElement("iframe");
+    page.allow = frame.allow;
+    page.src = new URL("assets/flotante.html", location.href).href;
+    page.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0";
+    await new Promise((ok) => { page.onload = ok; w.document.body.append(page); });
+    pipIn = page.contentWindow;
+    frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0";
+    pipSend = new pipIn.Function("to", "m", "to.postMessage(m, \"*\")");
+    ext = null;
+    // Al cambiar de ventana el marco se carga de nuevo y sus mensajes llegan a esa ventana
+    pipIn.addEventListener("message", onFrameMessage);
+    pipIn.document.body.append(frame);
+    $("#player").style.minHeight = box.height + "px";
+    floatNote();
+    updateNow();
+  }
+  overlay.addEventListener("click", (e) => { if (e.target.closest("[data-pip-back]")) pipWin?.close(); });
   async function toggleMini() {
     if (desktop) {
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
@@ -1550,6 +1668,7 @@
     }
     if (android) return window.Capacitor.Plugins.Tv.pip().catch(() => {});
     try {
+      if (pipWin || (docPip && isFrame())) return await floatFrame();
       if (document.pictureInPictureElement) return await document.exitPictureInPicture();
       if (video.hidden) return;
       if (video.requestPictureInPicture) await video.requestPictureInPicture();
@@ -1672,7 +1791,41 @@
     if (current === c) reloadChannel();
   }, 5000);
 
-  // ---------- Vigilante de emisiones web (escritorio) ----------
+  // ---------- Cómo va el reproductor incrustado (web y Android) ----------
+  // En el escritorio se mira dentro de su página. En Android cada marco lo cuenta
+  // (assets/watch.js) y en la web solo lo dicen Twitch y YouTube, en los mensajes de
+  // sus bibliotecas. reports: ventana del marco -> { at, has, t, paused, ended, err, w, h }
+  const reports = new WeakMap();
+  function frameWindow(w) { // el marco nuestro, aunque el mensaje venga de uno de dentro
+    try { for (let i = 0; w && i < 6; i++, w = w.parent) if (w.parent === window || (pipIn && w.parent === pipIn)) return w; } catch {}
+    return null;
+  }
+  function onReport(e) {
+    let d = e.data, r = null;
+    if (typeof d === "string" && d.startsWith("{")) { try { d = JSON.parse(d); } catch { return; } }
+    if (android) { if (d?.tvwatch) r = d.tvwatch; }
+    else if (d?.namespace === TWITCH_NS && d.eventName === "UPDATE_STATE" && d.params) {
+      const p = d.params, size = /^(\d+)x(\d+)$/.exec(p.stats?.videoStats?.videoResolution || "") || [0, 0, 0];
+      // playback: Idle o Ready (parado: en pausa o sin emisión), Buffering, Playing o Ended
+      const idle = !/^(Playing|Buffering|Ended)$/.test(p.playback);
+      r = { has: true, t: p.currentTime || 0, paused: idle && !p.ended, ended: !!p.ended, err: false, w: +size[1], h: +size[2] };
+    } else if (/(^|\.)youtube(-nocookie)?\.com$/.test(e.origin.replace(/^https?:\/\//, "")) && d?.info && typeof d.info === "object") {
+      const w = frameWindow(e.source), old = w && reports.get(w);
+      const st = d.info.playerState ?? old?.st ?? -1; // 0 fin, 1 en marcha, 2 pausa, 3 cargando
+      r = { has: st !== -1, st, t: d.info.currentTime ?? old?.t ?? 0, paused: st === 2 || st === 5, ended: st === 0, err: false, w: 0, h: 0 };
+    }
+    const w = r && frameWindow(e.source);
+    if (w) reports.set(w, { ...r, at: Date.now() });
+  }
+  if (!desktop) window.addEventListener("message", onReport); // y, en la flotante de la web, onFrameMessage
+  const reportOf = (el) => { const r = el?.contentWindow && reports.get(el.contentWindow); return r && Date.now() - r.at < 15000 ? r : null; };
+  async function readPlayer() {
+    if (desktop) return frame.executeJavaScript(WD_PROBE);
+    if (webTv) return webTv.state === "ok" ? JSON.parse((await Tv().webEval({ script: WD_PROBE })).value) : null;
+    return reportOf(frame);
+  }
+
+  // ---------- Vigilante de emisiones web ----------
   // Algunos directos (sobre todo los de YouTube, como La Séptima) se quedan en
   // negro al cabo de un rato: el vídeo deja de avanzar, el directo se corta y
   // vuelve con otro vídeo, o sale un error. Cada 10 s miramos el vídeo y, si
@@ -1681,16 +1834,18 @@
     const v = [...document.querySelectorAll('video')].sort((a, b) => b.videoWidth * b.videoHeight - a.videoWidth * a.videoHeight)[0];
     const e = document.querySelector('.ytp-error, .ytp-offline-slate');
     return { has: !!v, t: v ? v.currentTime : 0, paused: !!(v && v.paused && !v.ended), ended: !!(v && v.ended),
-             err: !!(e && e.offsetParent !== null) };
+             err: !!(e && e.offsetParent !== null), w: v ? v.videoWidth : 0, h: v ? v.videoHeight : 0 };
   })()`;
   let wd = { key: null };
   async function watchdog() {
     const s = currentSource();
-    if (!desktop || !current || !s || s.kind === "hls" || frame.hidden) return;
+    if (!current || !s || s.kind === "hls" || (frame.hidden && !webTv)) return;
+    // Móvil bloqueado u otra pestaña: el vídeo puede estar parado a propósito
+    if (!desktop && document.hidden) { wd.t = -1; wd.stuck = 0; return; }
     const key = `${current.id}|${sourceIdx}`;
     if (wd.key !== key) wd = { key, t: -1, stuck: 0, seen: false, fails: 0, last: 0 };
     let r;
-    try { r = await frame.executeJavaScript(WD_PROBE); } catch { return; }
+    try { r = await readPlayer(); } catch { return; }
     if (!r || wd.key !== key) return;
     const moving = r.has && r.t !== wd.t;
     wd.t = r.t;
@@ -1702,10 +1857,11 @@
     if (wd.stuck < 3 || wd.fails >= 5 || Date.now() - wd.last < 60000) return;
     wd.stuck = 0; wd.fails++; wd.last = Date.now(); wd.t = -1;
     console.log("[vigilante] el vídeo se ha parado; recargando", current.name, JSON.stringify(r));
+    if (!desktop) return reloadChannel();
     const yt = frame.getAttribute("httpreferrer");
     frame.loadURL(s.url, yt ? { httpReferrer: yt } : {}).catch(() => {});
   }
-  if (desktop) setInterval(watchdog, 10000);
+  setInterval(watchdog, 10000);
   window.__watchdog = watchdog; // para pruebas
   window.__wd = () => ({ ...wd });
 
@@ -2105,6 +2261,7 @@
     clearTimeout(pv.timer);
     pv.hls?.destroy();
     pv.el?.remove();
+    if (pv.onWeb) Tv().webClose({ id: "test" }).catch(() => {});
     pv = null;
   }
 
@@ -2192,6 +2349,7 @@
   function previewPage(src) {
     // Web, YouTube, Twitch: se carga la página. En la app miramos si hay un
     // vídeo reproduciéndose; si no se puede saber, confirmas tú lo que ves.
+    if (android && src.kind === "web") return previewWeb(src);
     let el;
     if (desktop) {
       el = document.createElement("webview");
@@ -2205,6 +2363,7 @@
     } else {
       el = document.createElement("iframe");
       el.allow = "autoplay; encrypted-media; fullscreen";
+      if (src.twitch) edPreview.querySelector(".pv-live")?.remove(); // Twitch no empieza si algo tapa su vídeo
     }
     el.src = src.url;
     pv.el = el;
@@ -2218,13 +2377,57 @@
           if (r) testOk(`Recibiendo vídeo · ${r[0]}×${r[1]}`);
         } catch {}
       }, 1500);
+    } else {
+      // Android: cualquiera; web: Twitch y YouTube (ver «Cómo va el reproductor incrustado»)
+      let t0 = null;
+      pv.poll = setInterval(() => {
+        if (src.yt && !android) el.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+        const r = reportOf(el);
+        if (!r?.has || r.paused || r.ended || r.err) return;
+        if (t0 === null) t0 = r.t;
+        if (r.t - t0 > 1) testOk(`Recibiendo vídeo${r.w ? ` · ${r.w}×${r.h}` : ""}`);
+      }, 1000);
     }
-    // Si a los pocos segundos no lo hemos detectado, que lo confirme quien lo ve
+    waitConfirm();
+  }
+
+  // Android: la web del canal, en un navegador propio sobre la vista previa (WebTv.java)
+  function previewWeb(src) {
+    const mine = pv;
+    let shown = "", state = "wait";
+    const box = () => {
+      const r = edPreview.getBoundingClientRect(), d = ed.getBoundingClientRect(), k = devicePixelRatio;
+      const b = { id: "test", x: Math.round(r.left * k), y: Math.round(r.top * k), w: Math.round(r.width * k), h: Math.round(r.height * k),
+        show: state !== "error" && r.top >= Math.max(0, d.top) && r.bottom <= Math.min(innerHeight, d.bottom) };
+      if (JSON.stringify(b) !== shown) { shown = JSON.stringify(b); Tv().webBox(b).catch(() => {}); }
+    };
+    pv.onWeb = (e) => {
+      if (!e.state) return;
+      state = e.state;
+      if (state === "error") testFail("La página no carga.");
+    };
+    Tv().webOpen({ id: "test", url: src.url, probe: `(${webTvProbe})(${shieldOn})`, script: `(${focusScript})("auto")`, muted: true }).catch(() => {});
+    status("Cargando la página…");
+    box();
+    pv.poll = setInterval(async () => {
+      box();
+      let r;
+      try { r = JSON.parse((await Tv().webEval({ id: "test", script: WD_PROBE })).value); } catch { return; }
+      if (pv === mine && r?.has && r.w && !r.paused && tested !== mine.key) {
+        testOk(`Recibiendo vídeo · ${r.w}×${r.h}`);
+        mine.poll = setInterval(box, 300); // sigue en su sitio si se mueve el formulario
+      }
+    }, 1000);
+    waitConfirm();
+  }
+
+  // Si a los pocos segundos no lo hemos detectado, que lo confirme quien lo ve
+  function waitConfirm() {
     pv.timer = setTimeout(() => {
       if (!pv || tested === pv.key) return;
-      status(desktop ? "No detecto el vídeo automáticamente. Mira la vista previa:" : "Mira la vista previa (algunas webs no se dejan ver dentro de otra página):");
+      status(desktop || android ? "No detecto el vídeo automáticamente. Mira la vista previa:" : "Mira la vista previa (algunas webs no se dejan ver dentro de otra página):");
       edConfirm.hidden = false;
-    }, desktop ? 8000 : 5000);
+    }, 8000);
   }
 
   ed.querySelectorAll("[data-type]").forEach((b) => b.addEventListener("click", () => setType(b.dataset.type)));
@@ -2315,7 +2518,7 @@
   window.addEventListener("focus", () => loadCatalog());
 
   // Para pruebas automáticas (electron/smoke.js)
-  window.__play = (id) => { const c = findChannel(id); if (c) play(c); };
+  window.__play = (id, idx) => { const c = findChannel(id); if (c) play(c, idx); };
   window.__ready = false;
 
   // ---------- Franja «instala la app» (solo versión web) ----------

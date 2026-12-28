@@ -49,6 +49,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Enviar a la tele (Cast.java): desde Android 17, para hablar con aparatos de casa -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Aviso de fin de la publicidad si no estás mirando la app -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Actualizarse sola (Updater.java) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />

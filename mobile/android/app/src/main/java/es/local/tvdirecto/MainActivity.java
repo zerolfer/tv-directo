@@ -1,6 +1,7 @@
 package es.local.tvdirecto;
 
 import android.app.PictureInPictureParams;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.os.Build;
@@ -17,9 +18,16 @@ import androidx.activity.EdgeToEdge;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.BridgeWebViewClient;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 public class MainActivity extends BridgeActivity {
     /** Hay vídeo en marcha (lo dice la página con Tv.playing). */
@@ -28,8 +36,10 @@ public class MainActivity extends BridgeActivity {
     static volatile MainActivity visible;
     private View fullView;
     private WebChromeClient.CustomViewCallback fullCallback;
-    /** Web oficial del canal encima del hueco del vídeo. */
-    final WebTv webTv = new WebTv(this);
+    /** Webs oficiales abiertas, por su papel: main, bg y test (ver WebTv). */
+    private final Map<String, WebTv> webs = new HashMap<>();
+    /** Enviar a la tele. */
+    Cast cast;
     private boolean webFull;
 
     @Override
@@ -48,6 +58,11 @@ public class MainActivity extends BridgeActivity {
         }
         Shield.init(this, () -> bridge.triggerWindowJSEvent("tvshield", TvPlugin.shieldState().toString()));
         Shield.attach(bridge.getWebView());
+        // Cómo va el vídeo de los reproductores incrustados (Twitch, YouTube…)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(bridge.getWebView(), asset("watch.js"), Collections.singleton("*"));
+        }
+        cast = new Cast(getApplicationContext(), (e) -> bridge.triggerWindowJSEvent("tvcast", e.toString()));
         // Acestream: https://localhost/_ace/... va al motor Outpace (ver AceEngine)
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
             @Override
@@ -75,6 +90,35 @@ public class MainActivity extends BridgeActivity {
                 hideFull();
             }
         });
+    }
+
+    /** Un fichero de assets/ ('' si no está). */
+    private String asset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+            return out.toString("UTF-8");
+        } catch (java.io.IOException e) {
+            return "";
+        }
+    }
+
+    WebTv web(String id) { return webs.computeIfAbsent(id, (k) -> new WebTv(this, k)); }
+
+    void webClose(String id) {
+        if ("main".equals(id)) setWebFull(false);
+        WebTv w = webs.remove(id);
+        if (w != null) w.close();
+    }
+
+    /** La misma web, ya cargada, pasa a hacer otro papel (p. ej. de «main» a «bg»). */
+    void webMove(String from, String to) {
+        webClose(to);
+        WebTv w = webs.remove(from);
+        if (w == null) return;
+        w.id = to;
+        webs.put(to, w);
     }
 
     void showFull(View view, WebChromeClient.CustomViewCallback callback) {
@@ -130,7 +174,7 @@ public class MainActivity extends BridgeActivity {
     public void onBackPressed() {
         if (fullView != null) { hideFull(); return; }
         if (webFull) { setWebFull(false); return; }
-        if (webTv.back()) return;
+        if (web("main").back()) return;
         super.onBackPressed();
     }
 
@@ -157,21 +201,31 @@ public class MainActivity extends BridgeActivity {
         if (bridge != null) bridge.triggerWindowJSEvent("tvpip", "{\"on\":" + on + "}");
     }
 
+    // Se ha tocado un aviso nuestro (Tv.notify)
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String tag = intent.getStringExtra("notify");
+        if (tag != null) bridge.triggerWindowJSEvent("tvnotify", "{\"tag\":\"" + ("bg".equals(tag) ? "bg" : "") + "\"}");
+    }
+
     @Override
     public void onStart() {
         super.onStart();
         visible = this;
-        webTv.resume();
+        for (WebTv w : webs.values()) w.resume();
+        cast.onStart();
     }
 
     @Override
     public void onStop() {
         super.onStop();
-        webTv.pause();
+        for (WebTv w : webs.values()) w.pause();
+        cast.onStop();
         // Apagar la pantalla o cambiar un ajuste del sistema no es salir de la app
         if (isChangingConfigurations() || !getSystemService(android.os.PowerManager.class).isInteractive()) return;
         visible = null;
-        if (!playing) Updater.onExit(getApplicationContext());
+        if (!playing && !cast.active()) Updater.onExit(getApplicationContext()); // ni mientras se manda a la tele
     }
 
     void updateFailed() {
@@ -181,7 +235,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         if (isFinishing()) AceEngine.stop();
-        webTv.close();
+        for (WebTv w : webs.values()) w.close();
+        webs.clear();
+        cast.destroy();
         super.onDestroy();
     }
 }

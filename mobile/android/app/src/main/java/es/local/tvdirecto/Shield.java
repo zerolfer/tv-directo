@@ -37,6 +37,8 @@ import java.util.regex.Pattern;
  *     dominio de EasyList y EasyPrivacy; se descargan y se renuevan cada 3 días).
  *  2. assets/shield.js, dentro de cada página: tapa los avisos de cookies y quita
  *     los anuncios que YouTube mete en su reproductor.
+ *  3. En las webs que se abren enteras (WebTv), además, los avisos de cookies de la
+ *     lista EasyList Cookie (cookies()), como hace el escritorio.
  * Solo actúa en webs ajenas: nunca en lo que pide la propia app (https://localhost).
  */
 final class Shield {
@@ -45,6 +47,8 @@ final class Shield {
         "https://easylist.to/easylist/easylist.txt",
         "https://easylist.to/easylist/easyprivacy.txt",
     };
+    private static final String COOKIES = "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"; // EasyList Cookie List
+    private static final Pattern SIMPLE = Pattern.compile("^[.#][\\w-]+$");
     private static final long MAX_AGE = 3L * 24 * 3600 * 1000;
     // ||dominio^ sin opciones, o solo para terceros; @@ delante si es una excepción
     private static final Pattern RULE = Pattern.compile("^(@@)?\\|\\|([a-z0-9.-]+)\\^(?:\\$(.+))?$");
@@ -76,6 +80,9 @@ final class Shield {
     private static volatile long[] block = hashes(BASIC);
     private static volatile long[] allow = {};
     private static volatile boolean lists;
+    // Avisos de cookies: CSS para cualquier web y reglas «dominios##selector» (#@#: excepción)
+    private static volatile String cookieCss = "";
+    private static volatile String[] cookieRules = {};
     private static final AtomicInteger blocked = new AtomicInteger();
     private static final Handler ui = new Handler(Looper.getMainLooper());
     private static volatile boolean notifying;
@@ -102,6 +109,9 @@ final class Shield {
         Thread t = new Thread(() -> {
             read(file);
             if (System.currentTimeMillis() - file.lastModified() > MAX_AGE && download(file)) read(file);
+            File cookies = new File(c.getFilesDir(), "cookies.txt");
+            readCookies(cookies);
+            if (System.currentTimeMillis() - cookies.lastModified() > MAX_AGE && downloadCookies(cookies)) readCookies(cookies);
         }, "shield");
         t.setPriority(Thread.MIN_PRIORITY);
         t.start();
@@ -239,6 +249,82 @@ final class Shield {
         // Una lista a medias o cambiada de formato no sustituye a la buena
         if (n < 10000 || !tmp.renameTo(f)) { tmp.delete(); return false; }
         return true;
+    }
+
+    // ---------- Avisos de cookies ----------
+
+    private static boolean downloadCookies(File f) {
+        File tmp = new File(f.getPath() + ".tmp");
+        int n = 0;
+        try (Writer out = new FileWriter(tmp)) {
+            HttpURLConnection c = (HttpURLConnection) new URL(COOKIES).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            if (c.getResponseCode() != 200) throw new java.io.IOException("HTTP " + c.getResponseCode());
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                for (String l; (l = in.readLine()) != null; ) {
+                    // Solo las de ocultar; las que usan extensiones propias (:has-text…) no son CSS
+                    if (l.startsWith("!") || !(l.contains("##") || l.contains("#@#")) || l.contains("##+js") || l.contains(":has-text(") || l.contains(":-abp-")) continue;
+                    out.write(l);
+                    out.write('\n');
+                    n++;
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "descarga de cookies", e);
+            tmp.delete();
+            return false;
+        }
+        if (n < 5000 || !tmp.renameTo(f)) { tmp.delete(); return false; }
+        return true;
+    }
+
+    private static void readCookies(File f) {
+        if (!f.exists()) return;
+        // Los selectores sencillos van juntos en una regla; los demás, cada uno en la suya:
+        // si el navegador no entiende uno, no se pierden los otros
+        StringBuilder simple = new StringBuilder("x-tv,"), others = new StringBuilder();
+        java.util.ArrayList<String> rules = new java.util.ArrayList<>();
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            for (String l; (l = in.readLine()) != null; ) {
+                if (!l.startsWith("##")) rules.add(l);
+                else if (SIMPLE.matcher(l.substring(2)).matches()) simple.append(l, 2, l.length()).append(',');
+                else others.append(l, 2, l.length()).append(HIDE);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "cookies", e);
+            return;
+        }
+        cookieRules = rules.toArray(new String[0]);
+        cookieCss = simple.append("x-tv").append(HIDE).append(others).toString();
+        Log.i(TAG, "cookies: " + rules.size() + " reglas por web");
+    }
+
+    private static final String HIDE = "{display:none!important}\n";
+
+    /** Script que oculta los avisos de cookies de una web abierta entera, o null si no toca. */
+    static String cookies(String host) {
+        if (!enabled || host == null || cookieCss.isEmpty() || under(host, "mediasetinfinity.es")) return null;
+        for (String a : ADS_ALLOWED) if (under(host, a)) return null;
+        String css = cookieCss;
+        StringBuilder own = new StringBuilder();
+        String site = WebTv.site(host);
+        for (String r : cookieRules) {
+            if (!r.contains(site)) continue;
+            int i = r.indexOf('#');
+            boolean except = r.startsWith("#@#", i), mine = false;
+            for (String d : r.substring(0, i).split(",")) {
+                if (d.startsWith("~")) { if (under(host, d.substring(1))) { mine = false; break; } }
+                else if (under(host, d)) mine = true;
+            }
+            if (!mine) continue;
+            String sel = r.substring(i + (except ? 3 : 2));
+            if (except) css = css.replace("," + sel + ",", ",").replace("\n" + sel + HIDE, "\n");
+            else own.append(sel).append(HIDE);
+        }
+        return "(()=>{if(window.__tvCookies)return;window.__tvCookies=1;const put=()=>{const r=document.head||document.documentElement;if(!r)return false;"
+            + "const s=document.createElement('style');s.textContent=" + org.json.JSONObject.quote(css + own) + ";r.append(s);return true};"
+            + "if(!put())new MutationObserver((m,o)=>{if(put())o.disconnect()}).observe(document,{childList:true})})()";
     }
 
     static String rule(String line) {

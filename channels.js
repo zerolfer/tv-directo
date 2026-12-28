@@ -44,7 +44,7 @@ window.CORE_CHANNELS = [
     logo: "assets/logos/antena3.svg",
     sources: [
       { kind: "hls", label: "Directo", atres: "5a6a165a7ed1a834493ebf6a" },
-      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/antena3/", desktopOnly: true },
+      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/antena3/", appOnly: true },
     ],
     web: "https://www.atresplayer.com/directos/antena3/",
     note: ATRES_NOTE,
@@ -55,7 +55,7 @@ window.CORE_CHANNELS = [
     logo: "assets/logos/lasexta.svg",
     sources: [
       { kind: "hls", label: "Directo", atres: "5a6a172c7ed1a834493ebf6b" },
-      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/lasexta/", desktopOnly: true },
+      { kind: "embed", label: "atresplayer", url: "https://www.atresplayer.com/directos/lasexta/", appOnly: true },
     ],
     web: "https://www.atresplayer.com/directos/lasexta/",
     note: ATRES_NOTE,
@@ -162,7 +162,7 @@ window.TDT_LIST_PROXY_WEB = "https://tv-directo.vercel.app/tdt/tv.json";
 
 // Versión que se enseña al entrar o salir de la sesión de edición. Se sube a la vez
 // que la de package.json (lo comprueba tests/version.test.js).
-window.APP_VERSION = "0.8.8";
+window.APP_VERSION = "0.8.9";
 
 // Canales añadidos y editados, comunes a todas las copias (api/channels.js).
 // La web publicada usa su propia /api/channels; la app de escritorio, esta.
