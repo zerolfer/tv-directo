@@ -32,3 +32,14 @@ test("la página solo llama a órdenes que la app de Android tiene", () => {
   assert.ok(used.size > 10);
   for (const f of used) assert.ok(has.has(f), `Tv.${f}`);
 });
+
+test("versión nueva: la misma franja y las mismas órdenes en el ordenador y en Android", () => {
+  const java = read("mobile/android/app/src/main/java/es/local/tvdirecto/UpdatePlugin.java");
+  const desktop = read("electron/preload.js");
+  const api = desktop.slice(desktop.indexOf("update: {"), desktop.indexOf("shield: {"));
+  for (const f of ["check", "install"]) {
+    assert.match(app, new RegExp(`\\bUpdate\\.${f}\\(`), `página: ${f}`);
+    assert.match(java, new RegExp(`public void ${f}\\(`), `Android: ${f}`);
+    assert.match(api, new RegExp(`\\b${f}:`), `escritorio: ${f}`);
+  }
+});
