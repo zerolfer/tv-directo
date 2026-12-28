@@ -228,8 +228,8 @@ public class MainActivity extends BridgeActivity {
         if (!playing && !cast.active()) Updater.onExit(getApplicationContext()); // ni mientras se manda a la tele
     }
 
-    void updateFailed() {
-        runOnUiThread(() -> bridge.triggerWindowJSEvent("tvupdatefail"));
+    void updateEvent(String name) {
+        runOnUiThread(() -> bridge.triggerWindowJSEvent(name));
     }
 
     @Override

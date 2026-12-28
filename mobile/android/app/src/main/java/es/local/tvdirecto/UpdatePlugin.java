@@ -17,7 +17,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  *   Update.check()     busca y descarga -> { version, allowed, silent }, o {} si está al día
  *   Update.allow()     abre el ajuste de Android que deja instalar aplicaciones
  *   Update.install()   instala ya la descargada (cierra la app)
- * Si el sistema no puede instalarla, la página recibe «tvupdatefail».
+ * Si el sistema no puede instalarla, la página recibe «tvupdatefail»; si al salir de la
+ * app no ha dejado instalarla sin preguntar, «tvupdateask» (la franja pasa a «Actualizar»).
  */
 @CapacitorPlugin(name = "Update")
 public class UpdatePlugin extends Plugin {
@@ -49,7 +50,7 @@ public class UpdatePlugin extends Plugin {
         Context ctx = getContext().getApplicationContext();
         new Thread(() -> {
             try {
-                Updater.install(ctx);
+                Updater.install(ctx, true);
                 call.resolve();
             } catch (Exception e) {
                 Log.w(Updater.TAG, "instalar", e);
