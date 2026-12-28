@@ -162,7 +162,7 @@ window.TDT_LIST_PROXY_WEB = "https://tv-directo.vercel.app/tdt/tv.json";
 
 // Versión que se enseña al entrar o salir de la sesión de edición. Se sube a la vez
 // que la de package.json (lo comprueba tests/version.test.js).
-window.APP_VERSION = "0.8.12";
+window.APP_VERSION = "0.8.13";
 
 // Canales añadidos y editados, comunes a todas las copias (api/channels.js).
 // La web publicada usa su propia /api/channels; la app de escritorio, esta.
