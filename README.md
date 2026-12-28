@@ -63,6 +63,7 @@ Las tres versiones (ordenador, Android y web) hacen lo mismo, y así tiene que s
 | Recargar solo un canal parado y detectar el vídeo al probar un canal | Todos | Todos | Nuestro reproductor, Twitch y YouTube | Los demás no cuentan cómo van |
 | Ventana flotante | Todos | Todos | Nuestro reproductor y, en Chrome y Edge de ordenador, también los incrustados | Los demás navegadores no lo permiten |
 | Enviar a la tele | Sí | Sí | Chrome y Edge | Los demás navegadores no traen Google Cast |
+| Al pulsar «Actualizar» | Sigue abierta mientras se prepara y se reinicia sola | Se cierra y hay que volver a abrirla | Siempre es la última | Android instala por su cuenta y no deja que la app se vuelva a abrir |
 | Atajos de teclado / gestos a pantalla completa | Teclado | Gestos | Los dos | Propio de cada aparato |
 
 ## Antena 3 y La Sexta: emisión directa
@@ -93,7 +94,7 @@ Las tres versiones (ordenador, Android y web) hacen lo mismo, y así tiene que s
 
 ## Actualizaciones
 
-La app de escritorio busca versiones nuevas en las releases de GitHub al arrancar y cada 4 horas. Si hay una, la descarga en segundo plano, avisa con una franja y se instala al salir de la app (o al pulsar «Instalar ahora», que la cierra y la vuelve a abrir). La franja se puede cerrar y vuelve al abrir la app otra vez (o al volver a ella tras media hora minimizada). Registro: `updates.log` en `%APPDATA%\tv-directo`.
+La app de escritorio busca versiones nuevas en las releases de GitHub al arrancar y cada 4 horas. Si hay una, la descarga en segundo plano, avisa con una franja y se instala al pulsar «Actualizar»: mientras se prepara se puede seguir viendo la tele, y al terminar la app se reinicia sola (`build/installer.nsh` deja la versión nueva en una carpeta al lado y solo cierra la app para cambiar una por otra). Si no se pulsa, se instala al salir; si se vuelve a abrir antes de que acabe, queda para la próxima. La app solo se abre una vez: abrirla de nuevo trae la ventana que ya estaba. La franja se puede cerrar y vuelve al abrir la app otra vez (o al volver a ella tras media hora minimizada). Registro: `updates.log` en `%APPDATA%\tv-directo`.
 
 La de Android hace lo mismo (`Updater.java`): descarga el APK en segundo plano, avisa con una franja y lo instala al salir de la app, nunca con un canal en marcha ni en la ventana flotante. La primera vez pide permiso para instalar aplicaciones. Antes de Android 12, o si el sistema no deja instalar sin preguntar, se pulsa «Actualizar» y Android pide confirmación: su ventana nunca sale sin pulsar el botón. La franja se puede cerrar y vuelve al abrir la app otra vez (o al volver a ella tras media hora fuera). Sabe qué versión lleva la release por `android.json`, no por su número.
 
