@@ -26,7 +26,10 @@ const PLAYER = `(() => {
   const vs = [...document.querySelectorAll("video")].filter((v) => v.readyState > 1).sort((a, b) => b.videoWidth - a.videoWidth), v = vs.find((x) => !x.paused) || vs[0];
   const cookies = [...document.querySelectorAll("#didomi-popup, #didomi-notice, .didomi-popup-container, #onetrust-banner-sdk, [id^=sp_message_container], #CybotCookiebotDialog, .fc-consent-root, .qc-cmp2-container")].some(seen);
   const text = v ? "" : (document.body?.innerText || "").replace(/\\s+/g, " ").slice(0, 3000);
-  return { url: location.origin + location.pathname, t: v ? v.currentTime : -1, w: v ? v.videoWidth : 0, mudo: !!v && (v.muted || !v.volume), dur: v && isFinite(v.duration) ? Math.round(v.duration) : 0, cookies,
+  const notice = document.querySelector("#miCapa"); // TPA: programa sin derechos para internet
+  let clear = 1;
+  for (let e = v; e; e = e.parentElement) clear *= +getComputedStyle(e).opacity;
+  return { url: location.origin + location.pathname, invisible: !!v && clear < 0.1, aviso: !!notice && seen(notice), t: v ? v.currentTime : -1, w: v ? v.videoWidth : 0, mudo: !!v && (v.muted || !v.volume), dur: v && isFinite(v.duration) ? Math.round(v.duration) : 0, cookies,
     pais: /zona geogr[aá]fica|Infinity\\+ Internacional|no (est[aá] )?disponible en (tu|su) (pa[ií]s|regi[oó]n|ubicaci[oó]n)/i.test(text), dice: text.slice(0, 160) };
 })()`;
 
@@ -160,6 +163,8 @@ async function playsSource(p, c, i) {
   if (r.web) {
     if (r.web.cookies) throw Object.assign(new Error("se ve un aviso de cookies encima"), { estado: r });
     if (!src.appOnly && r.web.dur > 0 && r.web.dur < 600) throw Object.assign(new Error(`empieza con un anuncio de ${r.web.dur} s`), { estado: r });
+    if (r.web.aviso) return "sale su aviso: no puede dar por internet lo que emite ahora";
+    if (r.web.invisible) throw Object.assign(new Error("se oye, pero el vídeo no se ve"), { estado: r });
     if (src.kind === "web" && r.web.url !== src.url) throw Object.assign(new Error(`ha acabado en ${r.web.url}`), { estado: r });
   }
   if (i === 0) await mutes(p, r.propio);
@@ -211,6 +216,46 @@ async function floating(p) {
 }
 
 // Lista de pruebas de una versión: { id, nombre, run }
+// La barra del vídeo: volver atrás, subtítulos y audio, y otra vez al directo
+async function bar(p, id) {
+  if (p.name === "Web" && (await p.app("window.APP_VERSION")) !== catalog().version) throw new Blocked("la web publicada es de otra versión");
+  await put(p, id);
+  await moves(p, id);
+  const look = () => p.app(`(() => { const v = document.querySelector("#video"), b = document.querySelector(".tvbar"), on = (l) => l.find((t) => t.on)?.key || "";
+    return { barra: !!b && !b.hidden && !v.controls, hay: __bar.depth(), atras: __bar.behind(), listo: v.readyState > 2 && __bar.state().going === null, sub: on(__bar.subs()), audio: on(__bar.audios()) }; })()`);
+  const until = async (what, ok) => {
+    for (let i = 0; i < 25; i++) { const r = await look(); if (ok(r)) return r; await wait(1000); }
+    throw Object.assign(new Error(what), { estado: await look() });
+  };
+  const was = await p.app("JSON.stringify([localStorage.getItem('tvdirecto.subtitulos'), localStorage.getItem('tvdirecto.audio')])");
+  try {
+    const r = await until("no sale la barra o el canal no guarda nada", (x) => x.barra && x.hay > 0 && x.listo);
+    if (r.hay < 120) throw new Blocked("el programa acaba de empezar");
+    const b = Math.min(600, Math.round(r.hay) - 30);
+    await p.app(`__bar.go(${b}); 1`);
+    await until(`no vuelve ${b} s atrás`, (x) => x.listo && Math.abs(x.atras - b) < 25);
+    await moves(p, id);
+    await p.app("__bar.setSub('es'); __bar.setAudio('orig'); 1");
+    await until("no cambian los subtítulos o el audio", (x) => x.sub === "es" && x.audio === "orig");
+    await moves(p, id);
+    const before = await p.app("__bar.prev()?.title || ''");
+    if (before) {
+      await p.app("__bar.prev().play(); 1");
+      await until("no va al programa anterior", (x) => x.listo && x.atras > b);
+      await moves(p, id);
+    }
+    await p.app("__bar.go(0); 1");
+    await until("no vuelve al directo", (x) => x.listo && x.atras < 25);
+    await moves(p, id);
+    await wait(12000); // dos o tres renovaciones de la lista
+    const off = await p.app("__bar.subsOff()");
+    if (Math.abs(off) > 2) throw new Error(`los subtítulos del directo dejan de llegar: su lista va ${Math.round(off)} s descolocada`);
+    return `atrás ${Math.round(b / 60)} min, subtítulos, audio${before ? `, antes «${before}»` : ""} y directo`;
+  } finally {
+    await p.app(`__bar.setSub(null); __bar.setAudio(__bar.audios()[0]?.key); ${was}.forEach((v, i) => { const k = ["tvdirecto.subtitulos", "tvdirecto.audio"][i]; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }); 1`).catch(() => {});
+  }
+}
+
 function tests(p) {
   const web = p.name === "Web", out = [];
   for (const c of catalog().channels) {
@@ -220,6 +265,8 @@ function tests(p) {
       out.push({ id: c.id, nombre: i ? `${c.name} (reserva: ${src.label})` : c.name, run: () => playsSource(p, c, i) });
     });
   }
+  out.push({ id: "barra", nombre: "Barra del vídeo (24h)", run: () => bar(p, "24h") });
+  if (!ABROAD) out.push({ id: "barra", nombre: "Barra del vídeo (Antena 3)", run: () => bar(p, "antena3") });
   out.push({ id: "youtube", nombre: "YouTube", run: () => streamer(p, "youtube") });
   out.push({ id: "twitch", nombre: "Twitch", run: () => streamer(p, "twitch") });
   if (web) out.push({ id: "flotante", nombre: "Ventana flotante de la web", run: () => floating(p) });

@@ -36,7 +36,7 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 | La 1, La 2, 24h | Emisión oficial de RTVE en abierto (HLS), reproducida con hls.js |
 | Antena 3, La Sexta | Emisión directa (HLS) que da la API pública de atresplayer, sin los anuncios de su reproductor. Si falla, el reproductor de atresplayer.com como segunda fuente |
 | Telecinco, Cuatro, FDF, Divinity, Energy, Be Mad, Boing | Web: aviso y enlace para abrir Mediaset Infinity en otra pestaña. Apps: reproductor oficial integrado |
-| TPA7 | Solo emite desde rtpa.es, que no se deja incrustar. Web: aviso y enlace. Apps: abren esa web y amplían su reproductor |
+| TPA7 | Solo emite desde rtpa.es, que no se deja incrustar. Web: aviso y enlace. Apps: abren esa web y amplían su reproductor. Con programas sin derechos para internet (películas, sobre todo), sale el aviso de la cadena y su enlace a la emisión alternativa |
 | Streamers | Twitch (y YouTube como fuente alternativa). La app de escritorio marca quién está en directo |
 | Resto | Lista pública de [TDTChannels](https://github.com/LaQuay/TDTChannels) (solo emisiones oficiales), cargada al iniciar |
 
@@ -47,7 +47,7 @@ En el móvil la lista de canales va debajo del vídeo. La web trae manifiesto (`
 - Si una emisión falla, se prueba la siguiente URL alternativa del canal.
 - Algunas emisiones solo se pueden ver desde España (GEO).
 - El botón de silencio también manda en Twitch y YouTube, y se entera si silencias desde su propio reproductor. En la web, los demás reproductores incrustados no aceptan órdenes y el botón sale desactivado; en las apps funciona con todos.
-- Atajos de teclado: ↑/↓ o RePág/AvPág cambiar canal · F pantalla completa · M silenciar · R recargar · A aviso fin de publi.
+- Atajos de teclado: ↑/↓ o RePág/AvPág cambiar canal · F pantalla completa · M silenciar · R recargar · A aviso fin de publi. En los canales con [barra propia](#barra-del-vídeo-volver-atrás-subtítulos-y-audio): Espacio pausa · ←/→ 30 segundos · I desde el principio · D directo · S subtítulos.
 
 ## Diferencias entre versiones
 
@@ -58,6 +58,8 @@ Las tres versiones (ordenador, Android y web) hacen lo mismo, y así tiene que s
 | Mediaset y TPA | Dentro | Dentro | Enlace a su web | Sus webs no se dejan incrustar en otra página |
 | atresplayer como segunda fuente, su pantalla «Publicidad» y el aviso al acabar | Sí | Sí | No | Incrustado en una web pone un muro de cookies que no se puede cerrar. Antena 3 y La Sexta se ven igual por la emisión directa |
 | Bloqueador 🛡 | Listas completas (Ghostery) | EasyList y EasyPrivacy por dominios, y EasyList Cookie en las webs que se abren enteras | No | Una página no puede tocar lo que cargan los reproductores de otros; Ghostery no funciona en Android |
+| Barra del vídeo en iPhone | – | – | Con iOS 17.1 o posterior; en los anteriores, los controles del sistema, sin volver atrás | Los iPhone más antiguos no dejan usar nuestro reproductor |
+| Volumen en la barra del vídeo | Sí | No | Solo en ordenador | En el móvil se usan los botones del aparato |
 | Acestream | Sí | Sí | No | El navegador no deja conectar con esa red |
 | Silencio | Todos | Todos | Nuestro reproductor, Twitch y YouTube | Los demás reproductores incrustados no aceptan órdenes |
 | Recargar solo un canal parado y detectar el vídeo al probar un canal | Todos | Todos | Nuestro reproductor, Twitch y YouTube | Los demás no cuentan cómo van |
@@ -71,6 +73,17 @@ Las tres versiones (ordenador, Android y web) hacen lo mismo, y así tiene que s
 - Al poner el canal, la app pide a `api.atresplayer.com/player/v1/live/<id>` el enlace de la emisión y usa la variante HLS normal (no la `ssai`, que lleva anuncios insertados). Los ids están en `channels.js` (campo `atres`).
 - El enlace lleva un token que caduca a las ~8 h. Si caduca mientras lo ves, el reproductor da error y la app pide un enlace nuevo sola (como mucho una vez por minuto); si la renovación también falla, pasa al reproductor de atresplayer.
 - Solo funciona desde España. Los cortes publicitarios de la propia cadena siguen saliendo: van en la emisión.
+
+## Barra del vídeo: volver atrás, subtítulos y audio
+
+En los canales con nuestro reproductor (RTVE, Antena 3, La Sexta y los de TDTChannels), la barra que sale sobre el vídeo es nuestra (`bar.js`) y no la del navegador. Mediaset, TPA7, atresplayer, Twitch y YouTube siguen con la suya.
+
+- **Volver atrás**: «Desde el principio», 30 segundos atrás y adelante, la línea de tiempo y «Volver al directo». Solo sale si el canal guarda 5 minutos o más. La línea va desde el principio del programa; si ya no está guardado (o no hay guía), el botón dice «Desde hace 2 h» y va a lo más antiguo.
+- **Cuánto guarda cada uno**: La 1 y 24h, 2 horas; La 2, 1 hora; los demás, lo que dé su emisión. El directo de Antena 3 y La Sexta solo guarda 44 segundos: al volver atrás, la app cambia al enlace que da atresplayer desde el principio del programa (`sourcesStartOver`), y al volver al directo, al normal. Cuando el programa termina, sigue con el siguiente sin perder el punto por el que vas.
+- **Programa anterior** («Antes: …», encima de los botones): empieza el programa que iba antes del que se ve; pulsándolo otra vez, el anterior a ese. En la mayoría de canales sale de la guía y llega hasta donde guarde la emisión. En Antena 3 y La Sexta, atresplayer da un enlace por programa y la app los va apuntando (`tvdirecto.anteriores`) mientras está abierta, aunque se esté viendo otro canal; valen como mucho unas 8 horas (si uno ya no está, se vuelve al directo). Los programas que acabaron con la app cerrada no se pueden recuperar.
+- **Subtítulos y audio** (botón CC): solo sale si el canal tiene. Lo elegido se recuerda en el aparato y vale para todos los canales que lo tengan. hls.js descoloca la lista de subtítulos de RTVE cada vez que la renueva y en directo dejan de llegar; se recoloca en `alignSubs` (`bar.js`).
+- Un canal empieza siempre en directo, también con «Recargar». Si se corta internet, caduca el enlace o se congela la imagen, sigue por donde ibas.
+- Al enviar a la tele se envía el directo, sin subtítulos. En la ventana flotante del ordenador la barra se queda en pausa, línea y directo; en la de Android no sale.
 
 ## Publicar la web en Vercel
 
@@ -199,7 +212,7 @@ En vertical, al bajar se quedan fijos el vídeo y, debajo, «TV en Directo», la
 
 En pantallas táctiles, «Pantalla completa» pone solo el vídeo, sin botones, y gira a horizontal (Android). En iPhone usa el reproductor del sistema, que gira solo. Se sale con «atrás» o con el botón de pantalla completa del propio vídeo.
 
-A pantalla completa (Android), deslizar el dedo hacia arriba sobre el vídeo pasa al canal siguiente y hacia abajo al anterior; un momento sale arriba a la izquierda el nombre del canal y lo que echan. Un toque sigue mostrando los controles del reproductor. Deslizando solo se pasa por canales con el reproductor propio: en Twitch, YouTube o las webs oficiales los gestos se los queda su página y no podrías seguir cambiando.
+A pantalla completa (Android), deslizar el dedo hacia arriba sobre el vídeo pasa al canal siguiente y hacia abajo al anterior; un momento sale arriba a la izquierda el nombre del canal y lo que echan. Un toque muestra o esconde la barra del vídeo. Deslizando solo se pasa por canales con el reproductor propio: en Twitch, YouTube o las webs oficiales los gestos se los queda su página y no podrías seguir cambiando.
 
 ## Escudo (bloqueador integrado)
 
@@ -223,6 +236,8 @@ La batería (`bateria/`) abre la app de escritorio, la web publicada y la app de
 - Que no salga un aviso de cookies encima ni empiece con un anuncio (Mediaset, TPA).
 - Las fuentes de reserva: atresplayer en Antena 3 y La Sexta, y la segunda de 24h.
 - Que el canal empiece con sonido y el botón de silencio haga caso, la ventana flotante de la web con YouTube y los enlaces a las webs oficiales.
+- La barra del vídeo en 24h y Antena 3: volver atrás, programa anterior, subtítulos (y que en directo sigan llegando), audio y volver al directo.
+- Que el vídeo de las webs oficiales no esté invisible. Si TPA enseña su aviso de «sin derechos de emisión por Internet», se da por bueno.
 - La web publicada, la lista de canales, la guía, las listas del bloqueador, el instalador y el APK.
 
 Lo que falla se repite al final: un tropiezo suelto no cuenta. Si Mediaset pide iniciar sesión para un programa (pasa con algunos, como el de casino de madrugada en Telecinco), sale como fallo con ese motivo. No se prueban los canales de Acestream, enviar a la tele ni los demás canales de TDTChannels.

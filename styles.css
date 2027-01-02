@@ -379,3 +379,68 @@ body.android { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(
 #web-ask { position: fixed; inset: 0 0 auto; z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(8px + var(--top, 0px)) 12px 8px; background: var(--panel); font-size: 14px; }
 #web-ask[hidden] { display: none; }
 #web-ask .btn { margin: 0; white-space: nowrap; }
+
+/* Barra del vídeo (bar.js): en los canales con nuestro reproductor, en vez de los
+   controles del navegador */
+.tvbar { position: absolute; inset: 0; z-index: 4; container-type: size; color: #fff; pointer-events: none; opacity: 0; transition: opacity .2s; user-select: none; -webkit-user-select: none; }
+.player .tvbar[hidden] { display: none; }
+.player.bar-on .tvbar { opacity: 1; }
+.tvbar-in { position: absolute; left: 0; right: 0; bottom: 0; padding: 56px 12px 8px; background: linear-gradient(transparent, rgba(0, 0, 0, .55) 38%, rgba(0, 0, 0, .85)); text-shadow: 0 0 4px #000; }
+.player.bar-on .tvbar-row, .player.bar-on .tvbar input, .player.bar-on .tvbar-menu { pointer-events: auto; }
+.tvbar-row { display: flex; align-items: center; gap: 2px; }
+.tvbar button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 38px; height: 38px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.tvbar button:hover { background: rgba(255, 255, 255, .16); }
+.tvbar button:focus-visible, .tvbar input:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.tvbar button[hidden], .tvbar.no-dvr .dvr, .tvbar.no-dvr .live .short { display: none; }
+.tvbar svg { flex-shrink: 0; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .8)); }
+.tvbar-gap { flex: 1; }
+.tvbar .live i { width: 8px; height: 8px; border-radius: 50%; background: #b9bfcc; }
+.tvbar.at-live .live i { background: var(--accent); }
+.tvbar.at-live .live { color: #ff8b94; }
+.tvbar .live .short { display: none; }
+.tvbar [data-bar="cc"].on { box-shadow: inset 0 -3px 0 -1px var(--accent); }
+.tvbar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding-right: 8px; }
+.tvbar-time { margin-left: auto; font-size: 13px; white-space: nowrap; }
+.tvbar .tvbar-top button { min-width: 0; height: 30px; font-size: 13px; }
+.tvbar-top button span { overflow: hidden; text-overflow: ellipsis; }
+.tvbar-top svg { width: 16px; height: 16px; }
+.tvbar-menu:not([hidden]) ~ .tvbar-in .tvbar-time { display: none; }
+.tvbar input[type="range"] { -webkit-appearance: none; appearance: none; display: block; margin: 0; height: 20px; background: none; cursor: pointer; }
+.tvbar-line { width: 100%; touch-action: none; }
+.tvbar-vol { width: 74px; margin-right: 6px !important; }
+.tvbar input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--fill, #fff) var(--p, 0%), rgba(255, 255, 255, .35) var(--p, 0%)); }
+.tvbar input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--fill, #fff) var(--p, 0%), rgba(255, 255, 255, .35) var(--p, 0%)); }
+.tvbar input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border: 0; border-radius: 50%; background: #fff; }
+.tvbar input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
+.tvbar-line { --fill: var(--accent); }
+.tvbar-menu { position: absolute; right: 12px; bottom: 78px; z-index: 1; display: flex; gap: 6px; max-height: calc(100% - 90px); overflow: auto; padding: 8px; background: var(--panel); border: 1px solid #2a3142; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+.tvbar-menu[hidden] { display: none; }
+.tvbar-menu p { margin: 0; padding: 2px 8px 6px; color: var(--muted); font-size: 12px; }
+.tvbar-menu button { width: 100%; height: 32px; justify-content: flex-start; }
+.tvbar-menu button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; }
+.tvbar-menu button[aria-pressed="true"]::before { background: var(--accent); }
+@container (max-width: 620px) {
+  .tvbar-in { padding: 36px 6px 4px; }
+  .tvbar button { padding: 0 6px; }
+  .tvbar [data-bar="start"] .lbl, .tvbar .live .long { display: none; }
+  .tvbar .live .short, .tvbar.no-dvr .live .long { display: inline; }
+  .tvbar-menu { right: 6px; bottom: 8px; max-height: calc(100% - 16px); }
+}
+@media (pointer: coarse) {
+  .tvbar-vol, .tvbar [data-bar="mute"] { display: none !important; }
+  .tvbar button { min-width: 42px; height: 42px; }
+  .tvbar-menu button { height: 38px; }
+  .tvbar input::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -7px; }
+}
+/* En la flotante del ordenador, solo pausa, línea y directo; en la de Android, nada */
+body.mini .tvbar :is([data-bar="prev"], [data-bar="start"], [data-bar="back"], [data-bar="fwd"], [data-bar="mute"], [data-bar="cc"], [data-bar="full"], .tvbar-vol) { display: none; }
+body.pip .tvbar { display: none; }
+.player:fullscreen:not(.bar-on), .stage:fullscreen .player:not(.bar-on) { cursor: none; }
+
+/* Subtítulos: por encima de la barra, y los colores de RTVE (uno por personaje) */
+.player video::-webkit-media-text-track-container { transition: transform .2s; }
+.player.bar-on video::-webkit-media-text-track-container { transform: translateY(-104px); }
+video::cue(.white) { color: #fff; } video::cue(.lime) { color: #0f0; } video::cue(.cyan) { color: #0ff; } video::cue(.red) { color: #f00; }
+video::cue(.yellow) { color: #ff0; } video::cue(.magenta) { color: #f0f; } video::cue(.blue) { color: #00f; } video::cue(.black) { color: #000; }
+video::cue(.bg_white) { background: #fff; } video::cue(.bg_lime) { background: #0f0; } video::cue(.bg_cyan) { background: #0ff; } video::cue(.bg_red) { background: #f00; }
+video::cue(.bg_yellow) { background: #ff0; } video::cue(.bg_magenta) { background: #f0f; } video::cue(.bg_blue) { background: #00f; } video::cue(.bg_black) { background: #000; }
