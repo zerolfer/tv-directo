@@ -1,6 +1,6 @@
 {
   "name": "tv-directo",
-  "version": "0.8.14",
+  "version": "0.9.0",
   "description": "TV en directo de España con bloqueador integrado",
   "main": "electron/main.js",
   "private": true,
@@ -19,7 +19,7 @@
     "bonjour-service": "^1.4.4",
     "castv2-client": "^1.2.0",
     "electron-updater": "^6.8.11",
-    "hls.js": "^1.7.4"
+    "hls.js": "^1.7.5"
   },
   "devDependencies": {
     "electron": "^45.6.1",
@@ -39,6 +39,7 @@
       "lib/**/*",
       "index.html",
       "app.js",
+      "bar.js",
       "channels.js",
       "styles.css",
       "assets/**/*",

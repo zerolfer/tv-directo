@@ -21,6 +21,8 @@
   if (android) document.body.classList.add("android"); // márgenes de la barra de estado (styles.css)
   let guide = null; // guía de programación (ver loadGuide)
   const atresProg = {}; // id de atresplayer -> [inicio, fin, título]
+  const nowSec = () => Date.now() / 1000;
+  const atresOver = {}; // id de atresplayer -> { url, from }: su emisión desde el principio del programa
   let netWait = null; // esperando a que vuelva internet (ver «Cortes de conexión»)
   let casting = null; // { name } mientras se envía a la tele (ver «Enviar a la tele»)
 
@@ -33,6 +35,9 @@
     apkBanner: "tvdirecto.bannerApkCerrado",
     catalog: "tvdirecto.catalogo",
     key: "tvdirecto.claveEdicion",
+    subs: "tvdirecto.subtitulos",
+    audio: "tvdirecto.audio",
+    past: "tvdirecto.anteriores",
   };
   const load = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } };
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
@@ -164,6 +169,9 @@
         if (!p) break;
         for (const sib of p.children) {
           if (sib === node || /^(SCRIPT|STYLE|LINK)$/.test(sib.tagName)) continue;
+          // TPA, con un programa que no puede dar por internet, deja el vídeo invisible
+          // debajo de este aviso, con un enlace a la emisión alternativa: se deja a la vista
+          if (sib.id === "miCapa") { sib.setAttribute("data-tv-notice", ""); continue; }
           sib.style.setProperty("display", "none", "important");
           sib.setAttribute("data-tv-hide", "");
         }
@@ -176,8 +184,12 @@
       const st = document.createElement("style");
       st.setAttribute("data-tv-hide", "");
       st.textContent =
-        "[data-tv-focus]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483646!important;background:#000!important;margin:0!important;border-radius:0!important}" +
+        "[data-tv-focus]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483646!important;background:#000!important;margin:0!important;padding:0!important;border-radius:0!important}" +
         "[data-tv-focus] video{width:100%!important;height:100%!important;object-fit:contain!important}" +
+        "[data-tv-notice]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important}" +
+        "[data-tv-notice] img{display:none!important}" +
+        "[data-tv-notice]>div{position:static!important;box-sizing:border-box!important;height:100%!important;flex-direction:column!important;justify-content:center!important;gap:16px!important;padding:16px!important;background:none!important;font:500 17px system-ui,sans-serif!important;text-align:center!important}" +
+        "[data-tv-notice] a{margin:0!important;padding:10px 18px!important;border-radius:8px!important;color:#111!important;text-decoration:none!important}" +
         "html,body{overflow:hidden!important}";
       document.head.appendChild(st);
       window.dispatchEvent(new Event("resize"));
@@ -518,6 +530,8 @@
 
   function stop() {
     if (hls) { hls.destroy(); hls = null; }
+    over = null;
+    going = null;
     ext = null;
     closeWebTv();
     video.pause();
@@ -526,13 +540,16 @@
     if (frame.getAttribute("src") && frame.getAttribute("src") !== "about:blank") frame.src = "about:blank";
   }
 
-  function play(c, idx = 0) {
+  // keep: tras un corte, seguir donde se iba (ver «Volver atrás»); si no, en directo
+  function play(c, idx = 0, { keep = false } = {}) {
     // Volver al canal vigilado: ya está cargado, aparece al instante
     if (bg && bg.channel.id === c.id && bg.sourceIdx === idx) { promoteBg(); return; }
     // Cambias de canal en mitad de la publicidad: lo seguimos vigilando
     if ((desktop || webTv) && adPlaying && current && current.id !== c.id) startBgWatch();
     if (adPlaying || adEndTimer) setAd(false, { silent: true });
     if (netWait) { clearTimeout(netWait.timer); netWait = null; }
+    const back = keep ? wasBehind(c) : 0;
+    if (!keep) seen = null; // si no, sirve también para el siguiente intento
     current = c;
     sourceIdx = idx;
     localStorage.setItem(LS.last, c.id);
@@ -540,15 +557,16 @@
     showOverlay("");
     updateNow();
     render();
-    playSource();
+    playSource(back);
   }
 
-  function playSource() {
-    startSource();
+  function playSource(back = 0) {
+    startSource(back);
     applyMute();
+    bar?.update();
   }
 
-  function startSource() {
+  function startSource(back) {
     const c = current;
     const s = currentSource();
     // Lo que viene no va en un marco: la flotante de la web se cierra
@@ -565,9 +583,9 @@
       frame.hidden = true;
       video.hidden = false;
       video.muted = muted;
-      if (s.atres) playAtres(c, s);
+      if (s.atres) playAtres(c, s, back);
       else if (s.ace) playAce(c, s);
-      else playHls(c, s.url);
+      else playHls(c, s.url, { back });
     } else {
       video.hidden = true;
       if (android && (s.kind === "web" || s.appOnly)) { frame.hidden = true; openWebTv(c, s); return; }
@@ -624,7 +642,13 @@
     }
     // De paso, lo que echan ahora (para la guía; atresplayer no dice el siguiente)
     if (j?.titulo && j.startTime && j.endTime) atresProg[id] = [j.startTime / 1000, j.endTime / 1000, String(j.titulo)];
-    const src = (j.sourcesLive || []).find((x) => x.type === "application/vnd.apple.mpegurl" && x.src);
+    const hlsOf = (list) => (list || []).find((x) => x.type === "application/vnd.apple.mpegurl" && x.src);
+    const src = hlsOf(j.sourcesLive), first = hlsOf(j.sourcesStartOver);
+    if (first && j.timeVideoStartOver) {
+      atresOver[id] = { url: first.src, from: j.timeVideoStartOver / 1000, title: String(j.titulo || "") };
+      if (window.TvBar) save(LS.past, atresPast = { ...atresPast, [id]: TvBar.addLink(atresPast[id] || [], atresOver[id], nowSec()) });
+    }
+    else delete atresOver[id];
     if (!src) throw new Error(j.error ? `API: ${j.error}` : "sin emisión HLS");
     return src.src;
   }
@@ -650,25 +674,50 @@
     });
   }
 
-  async function playAtres(c, s) {
+  // back: segundos por detrás del directo (Infinity: desde el principio del programa)
+  let atresAsk = 0; // solo vale la última petición (cambio de canal, varios saltos seguidos…)
+  // ended: el programa que se acaba de terminar de ver con retraso; se sigue con el siguiente
+  // link: el programa anterior que se ha pedido, desde su principio
+  async function playAtres(c, s, back = 0, { ended = null, link = null } = {}) {
+    const ask = ++atresAsk;
     showOverlay(`<div class="spinner"></div>`);
+    going = back;
     let url;
     try { url = await atresUrl(s.atres); }
     catch (e) {
       console.warn("atresplayer API", c.name, e.message);
-      if (currentSource() !== s) return;
+      if (currentSource() !== s || ask !== atresAsk) return;
       if (!(await hasNet())) { if (current === c) waitForNet(c); return; }
       nextSource(c);
       return;
     }
-    if (current !== c || currentSource() !== s) return; // se cambió de canal mientras tanto
-    playHls(c, url, {
+    if (current !== c || currentSource() !== s || ask !== atresAsk || casting) return; // se cambió de canal mientras tanto
+    const links = atresPast[s.atres] || [], at = nowSec() - OVER_LAG - back;
+    const first = !(back > 0) ? null
+      : link || (ended ? links.find((x) => x.from > ended.from)
+        : back === Infinity ? atresOver[s.atres]
+          : TvBar.linkAt(links, at));
+    going = null;
+    over = first || null;
+    playHls(c, first ? first.url : url, {
+      startAt: first ? Math.max(1, link ? 1 : at - first.from) : undefined,
       // Error tras haber emitido (normalmente, token caducado): pedimos un enlace nuevo
-      onFatal: () => {
+      onFatal: (parsed) => {
+        // El enlace de un programa anterior no se puede renovar: se olvida y se vuelve al
+        // directo. Y también al directo si el del programa de ahora no llega a abrirse.
+        const old = first && first.from !== atresOver[s.atres]?.from;
+        if (old || (first && !parsed)) {
+          console.info("atresplayer: no se puede volver a", first.title);
+          if (old) save(LS.past, atresPast = { ...atresPast, [s.atres]: links.filter((x) => x.from !== first.from) });
+          stop();
+          playAtres(c, s);
+          return true;
+        }
+        if (!parsed) return false;
         if (Date.now() - atresRenewedAt < ATRES_RENEW_MIN) return false;
         atresRenewedAt = Date.now();
         console.info("atresplayer: renovando enlace", c.name);
-        playAtres(c, s);
+        playAtres(c, s, wasBehind(c));
         return true;
       },
     });
@@ -729,24 +778,34 @@
   // Acestream tarda en arrancar (busca usuarios y llena el búfer): más paciencia
   const HLS_SLOW = { manifestLoadingTimeOut: 90000, manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay: 3000, levelLoadingTimeOut: 30000, fragLoadingTimeOut: 60000 };
 
-  function playHls(c, url, { onFatal, slow = false, wait = "" } = {}) {
+  // startAt: segundo de la emisión en el que empezar; back: segundos por detrás del directo
+  function playHls(c, url, { onFatal, slow = false, wait = "", startAt, back = 0 } = {}) {
     showOverlay(`<div class="spinner"></div>${wait}`);
     if (window.Hls && Hls.isSupported()) {
       let parsed = false;
-      hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3, ...(slow ? HLS_SLOW : {}) });
+      hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3, ...(startAt === undefined ? {} : { startPosition: startAt }), ...(slow ? HLS_SLOW : {}) });
       hls.loadSource(url);
       hls.attachMedia(video);
-      // Sin subtítulos (las emisiones de Atresmedia los marcan por defecto)
+      // Sin subtítulos si no se han pedido (las emisiones de Atresmedia los marcan por defecto)
       hls.subtitleDisplay = false;
-      hls.on(Hls.Events.MANIFEST_PARSED, () => { parsed = true; hls.subtitleTrack = -1; showOverlay(""); video.play().catch(() => {}); });
       const mine = hls;
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { parsed = true; applySubs(); showOverlay(""); video.play().catch(() => {}); });
+      // (un momento después: tras avisar, hls.js elige las que marca el canal)
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => setTimeout(() => hls === mine && applySubs(), 0));
+      // (antes de que hls.js pida el siguiente trozo)
+      hls.on(Hls.Events.SUBTITLE_TRACK_UPDATED, (_, d) => window.TvBar?.alignSubs(d.details, mine.latestLevelDetails));
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => setTimeout(() => hls === mine && applyAudio(), 0));
+      if (back) {
+        going = back;
+        video.addEventListener("playing", () => { if (hls === mine && going !== null) { const b = going; going = null; goTo(b); } }, { once: true });
+      }
       hls.on(Hls.Events.ERROR, async (_, d) => {
         if (!d.fatal) return;
         console.warn("HLS error", c.name, d.type, d.details);
         mine.destroy(); if (hls === mine) hls = null;
         // Sin internet no es culpa de la fuente: esperamos en el mismo canal
         if (!(await hasNet())) { if (current === c) waitForNet(c); return; }
-        if (parsed && onFatal?.()) return;
+        if (onFatal?.(parsed)) return;
         nextSource(c);
       });
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
@@ -755,13 +814,176 @@
       video.onloadedmetadata = () => { parsed = true; showOverlay(""); };
       video.onerror = async () => {
         if (!(await hasNet())) { if (current === c) waitForNet(c); return; }
-        if (!(parsed && onFatal?.())) nextSource(c);
+        if (!onFatal?.(parsed)) nextSource(c);
       };
       video.play().catch(() => {});
     } else {
       showOverlay("<p>Tu navegador no soporta HLS.</p>");
     }
   }
+
+  // ---------- Volver atrás ----------
+  // Todo en segundos por detrás del directo. La mayoría de las emisiones guardan un rato
+  // (RTVE, 1 o 2 horas) y basta con mover el vídeo. El directo de Antena 3 y La Sexta solo
+  // guarda 44 s: al volver atrás se cambia al enlace que da atresplayer desde el principio
+  // del programa (`over`), y al volver al directo, al normal.
+  const OVER_LAG = 18; // lo que va por detrás de la hora real quien está en directo
+  let atresPast = load(LS.past, {}); // id de atresplayer -> enlaces de sus últimos programas (bar.js, addLink)
+  let over = null; // { url, from } mientras se ve ese enlace
+  let going = null; // a dónde se va mientras carga
+  let seen = null; // por dónde se iba: { id, at (hora de lo que se ve), late }
+  // En qué segundo del vídeo está el directo
+  const livePos = () => (over ? nowSec() - over.from - OVER_LAG : hls?.liveSyncPosition ?? null);
+  function depth() {
+    const a = currentSource()?.atres;
+    if (a) { const o = atresPast[a]?.[0]; return o ? nowSec() - o.from - OVER_LAG : 0; }
+    const live = livePos();
+    return live === null || !video.seekable.length ? 0 : live - video.seekable.start(0);
+  }
+  function behind() {
+    if (going !== null) return Math.min(going, depth());
+    const live = livePos();
+    return live === null ? 0 : Math.max(0, live - video.currentTime);
+  }
+  function goTo(b) {
+    const s = currentSource();
+    if (!s || !hls && going === null) return;
+    seen = null;
+    const other = over && b && TvBar.linkAt(atresPast[s.atres] || [], nowSec() - OVER_LAG - b)?.from !== over.from;
+    if (s.atres && (going !== null || !over !== !b || other)) { // de un enlace al otro
+      stop();
+      playAtres(current, s, b);
+      return;
+    }
+    if (!b) video.currentTime = livePos();
+    else video.currentTime = Math.max(video.seekable.start(0) + (over ? 1 : 10), livePos() - b);
+    video.play().catch(() => {});
+  }
+  function toStart() {
+    const s = currentSource();
+    if (over) { seen = null; video.currentTime = 1; /* en el 0 puede no haber imagen */ video.play().catch(() => {}); return; } // el que se está viendo, aunque ya haya empezado otro
+    if (s?.atres && atresOver[s.atres]) { seen = null; stop(); playAtres(current, s, Infinity); return; }
+    goTo(startPoint().behind);
+  }
+  function startPoint() {
+    const a = currentSource()?.atres, d = depth();
+    if (a) { const o = over || atresOver[a]; return o ? { behind: nowSec() - OVER_LAG - o.from, oldest: false } : { behind: d, oldest: true }; }
+    return TvBar.startOf({ depth: d, progStart: watching().now?.[0], now: nowSec() });
+  }
+  // En los canales con guía: lo que se está viendo (con retraso puede no ser lo de ahora;
+  // el margen es el de «Desde el principio») y lo que iba antes
+  function watching() {
+    const b = behind();
+    return TvBar.around(current.epg && guide?.ch[current.epg], nowSec() - Math.max(0, b - 65));
+  }
+  // El programa anterior al que se ve, si aún está guardado -> { title, play }
+  function prevProgram() {
+    const s = currentSource(), b = behind();
+    if (!current || !s) return null;
+    if (s.atres) {
+      const links = atresPast[s.atres] || [], o = going !== null ? TvBar.linkAt(links, nowSec() - OVER_LAG - b) : over || atresOver[s.atres];
+      const link = links.filter((x) => !o || x.from < o.from).at(-1);
+      return link ? { title: link.title, play: () => { seen = null; stop(); playAtres(current, s, nowSec() - OVER_LAG - link.from, { link }); } } : null;
+    }
+    const d = depth(), p = watching().prev;
+    if (!p || nowSec() - p[1] > d - 300) return null; // de él ya no queda casi nada
+    return { title: p[2], play: () => goTo(TvBar.startOf({ depth: d, progStart: p[0], now: nowSec() }).behind) };
+  }
+  // Lo que se iba por detrás antes de un corte (0 si se estaba en directo)
+  const wasBehind = (c) => (seen?.id === c.id && seen.late ? Math.max(0, nowSec() - OVER_LAG - seen.at) : 0);
+  let lastT = -1;
+  setInterval(() => {
+    if (!hls || video.hidden || !video.readyState) return;
+    const b = behind(), t = video.currentTime;
+    if (video.paused ? seen?.id !== current.id : t !== lastT) {
+      // Sin internet la lista no crece y parecería que se alcanza el directo: entonces
+      // cuenta lo que avanza el vídeo
+      const stale = !over && seen?.id === current.id && t > lastT && hls.levels?.[hls.currentLevel]?.details?.age > 15;
+      const at = stale ? seen.at + t - lastT : nowSec() - OVER_LAG - b;
+      seen = { id: current.id, at, late: nowSec() - OVER_LAG - at > TvBar.LIVE };
+    }
+    else if (video.paused && b > TvBar.LIVE) seen.late = true;
+    // En pausa más tiempo del que guarda el canal: se sigue desde lo más antiguo
+    if (video.paused && !over && video.seekable.length && depth() >= 300 && t < video.seekable.start(0) + 5) video.currentTime = video.seekable.start(0) + 15;
+    // El enlace desde el principio se acaba con su programa, aunque no siempre lo diga
+    if (over && !video.paused && going === null && video.seekable.length) {
+      const end = video.seekable.end(0);
+      if (t === lastT && end - t < 8 && nowSec() - over.from - end > 60) nextProgram();
+    }
+    lastT = t;
+  }, 1000);
+  // Con el mismo retraso, en el programa que venía después; si aún no lo dan, al directo
+  function nextProgram() {
+    const s = currentSource(), b = behind(), was = over;
+    if (!was || !s?.atres) return;
+    console.info("fin del programa: sigue el siguiente", Math.round(b));
+    seen = null;
+    stop();
+    playAtres(current, s, b, { ended: was });
+  }
+  video.addEventListener("ended", () => { if (over && going === null) nextProgram(); });
+  // Antena 3 y La Sexta, al seguir tras una pausa larga: ese punto ya solo está en el otro enlace
+  video.addEventListener("play", () => {
+    if (currentSource()?.atres && !over && going === null && seen?.late && depth() > TvBar.LIVE) goTo(wasBehind(current));
+  });
+
+  // ---------- Subtítulos y audio ----------
+  // Lo elegido vale para todos los canales; donde no lo haya, lo normal del canal
+  let subPref = load(LS.subs, { on: false, key: "es" });
+  let audioPref = load(LS.audio, null);
+  const tracks = (list, sub, on) => (window.TvBar && list?.length ? TvBar.trackList(list.map((t) => ({ lang: t.lang, name: t.name, characteristics: t.characteristics || t.attrs?.CHARACTERISTICS })), sub) : []).map((t) => ({ ...t, on: t.index === on }));
+  const subList = () => tracks(hls?.subtitleTracks, true, hls?.subtitleDisplay ? hls.subtitleTrack : -1);
+  const audioList = () => tracks(hls?.audioTracks, false, hls?.audioTrack);
+  function applySubs() {
+    if (!hls) return;
+    const want = subPref.on ? subList().find((t) => t.key === subPref.key) : null;
+    hls.subtitleDisplay = !!want;
+    const i = want ? want.index : -1;
+    if (hls.subtitleTrack !== i) hls.subtitleTrack = i;
+  }
+  function applyAudio() {
+    if (!hls || !audioPref) return;
+    const want = audioList().find((t) => t.key === audioPref);
+    if (want && !want.on) hls.audioTrack = want.index;
+  }
+  function setSub(key) {
+    subPref = key ? { on: true, key } : { ...subPref, on: false };
+    save(LS.subs, subPref);
+    applySubs();
+  }
+  function toggleSubs() {
+    const list = subList();
+    if (!list.length) return;
+    if (list.some((t) => t.on)) return setSub(null);
+    setSub((list.find((t) => t.key === subPref.key) || list.find((t) => t.key === "es") || list[0]).key);
+  }
+  function setAudio(key) {
+    // El normal del canal no se recuerda como elección: en otro puede ser otro idioma
+    const list = hls?.audioTracks || [], t = audioList().find((x) => x.key === key);
+    if (!t) return;
+    audioPref = t.index === Math.max(0, list.findIndex((x) => x.default)) ? null : key;
+    save(LS.audio, audioPref);
+    hls.audioTrack = t.index;
+  }
+
+  // ---------- Barra del vídeo (bar.js) ----------
+  const bar = window.TvBar?.create({
+    root: $("#player"), video,
+    player: {
+      active: () => !video.hidden && !casting && !netWait && (going !== null || (!!hls && video.readyState > 0)),
+      native: () => !video.hidden && !casting && !hls && !window.Hls?.isSupported?.(),
+      depth, behind, start: startPoint, go: goTo, toStart, prev: prevProgram,
+      toggleMute, full: toggleFull,
+      subs: subList, audios: audioList, setSub, setAudio, toggleSubs,
+    },
+  });
+  // Cuánto se ha ido la lista de subtítulos respecto al vídeo (ver alignSubs en bar.js)
+  function subsOff() {
+    const s = hls?.subtitleTracks[hls.subtitleTrack]?.details, f = s?.fragments.at(-1);
+    const v = f && !s.alignedSliding && hls.latestLevelDetails?.fragments.find((x) => x?.sn === f.sn);
+    return v ? f.start - v.start : 0;
+  }
+  window.__bar = { subsOff, depth, behind, go: goTo, toStart, prev: prevProgram, subs: subList, audios: audioList, setSub, setAudio, state: () => ({ over: !!over, going, seen }) }; // para pruebas
 
   // ---------- Eventos ----------
   // Móvil: se mueve la página, no la lista; en vertical, con la cabecera fija bajo
@@ -1707,7 +1929,7 @@
   let zapTimer = null;
   const playerEl = $("#player");
   playerEl.addEventListener("touchstart", (e) => {
-    swipe = document.fullscreenElement && e.touches.length === 1
+    swipe = document.fullscreenElement && e.touches.length === 1 && !e.target.closest(".tvbar")
       ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
   }, { passive: true });
   playerEl.addEventListener("touchend", (e) => {
@@ -1759,7 +1981,7 @@
       if (!(await hasNet())) return netCheckSoon(5000);
       const { c, idx } = netWait;
       netWait = null;
-      if (current === c) play(c, idx);
+      if (current === c) play(c, idx, { keep: true });
     }, ms);
   }
   // Reproductores web (Twitch, YouTube, webs oficiales): no sabemos si fallan,
@@ -1788,7 +2010,7 @@
     if (stuck < 30 * 1000) return;
     frozen.key = "";
     console.info("vídeo congelado: recargando", c.name);
-    if (current === c) reloadChannel();
+    if (current === c) play(c, sourceIdx, { keep: true });
   }, 5000);
 
   // ---------- Cómo va el reproductor incrustado (web y Android) ----------
@@ -1885,9 +2107,17 @@
     else return false;
     return true;
   }
+  // Las de la barra del vídeo (bar.js). Espacio en un botón es pulsarlo, y en Android
+  // ← y → fuera del vídeo mueven el foco con el mando de la tele
+  function barKey(e) {
+    if (!bar || document.querySelector("dialog[open]")) return false;
+    if (e.key === " " && e.target.closest("button, a, [role=button]")) return false;
+    if (android && /^Arrow(Left|Right)$/.test(e.key) && !e.target.closest("#player")) return false;
+    return bar.key(e.key);
+  }
   document.addEventListener("keydown", (e) => {
-    if (e.target.matches("input, select") || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (handleKey(e.key)) e.preventDefault();
+    if (e.target.matches("input:not(.tvbar-line), select") || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (barKey(e) || handleKey(e.key)) e.preventDefault();
   });
   // Teclas pulsadas con el foco dentro del reproductor web (escritorio)
   window.tvApp?.onShortcut?.((key) => handleKey(key));

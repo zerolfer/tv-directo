@@ -22,7 +22,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const name = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
-    if (!/^\/(?:index\.html|app\.js|channels\.js|styles\.css|manifest\.webmanifest|(?:assets|vendor)\/[\w/.-]+)$/.test(name) || name.includes("..")) {
+    if (!/^\/(?:index\.html|app\.js|bar\.js|channels\.js|styles\.css|manifest\.webmanifest|(?:assets|vendor)\/[\w/.-]+)$/.test(name) || name.includes("..")) {
       res.writeHead(404).end(); return;
     }
     const file = path.join(root, name);

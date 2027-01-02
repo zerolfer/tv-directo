@@ -10,7 +10,7 @@ const APK = "TV-en-Directo.apk";
 const START = "<!-- apk-pendiente -->";
 const END = "<!-- /apk-pendiente -->";
 // Lo que copia mobile/copy-web.js, el icono y el proyecto de Android
-const IN_APK = /^(index\.html|app\.js|channels\.js|styles\.css|manifest\.webmanifest|build\/icon\.png|(assets|vendor|mobile)\/.+)$/;
+const IN_APK = /^(index\.html|app\.js|bar\.js|channels\.js|styles\.css|manifest\.webmanifest|build\/icon\.png|(assets|vendor|mobile)\/.+)$/;
 const NOT_IN_APK = /^mobile\/(emulator|android\/app\/src\/(test|androidTest))\//;
 
 // Cada release hereda el APK de la anterior: la primera con el mismo archivo es
